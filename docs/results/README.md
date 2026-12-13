@@ -43,3 +43,9 @@ A record's summary states the acceptance check and the scope of its outcome. The
 Do not infer a passed whole-lab case from one narrow check. For example, an old-timestamp injection does not verify every invalid sensor path; configured stack sizes are not stack-margin measurements; service acceptance is not by itself a recipient screenshot. The full case coverage and unexecuted procedures are in the [verification plan](../test-plan.md).
 
 The earlier three-test Unity screenshot remains historical; the newer six-test capture is the current suite evidence. Earlier single-service screenshots show different events, while the four `final-*.png` screenshots intentionally show one matching event.
+
+## Test snapshots
+
+- [Static analysis snapshot](static-analysis-snapshot.png) and [captured output](static-analysis-snapshot-output.txt): fresh check, 13 December 2026.
+- [Six monitoring tests](monitoring-six-tests.png): original ESP32 hardware screenshot.
+- [Offline unit-test snapshot](host-unit-tests-snapshot.png) and [captured output](host-unit-tests-snapshot-output.txt): fresh check, 13 December 2026.

@@ -1,0 +1,13 @@
+Checking esp32-s3-devkitc-1 > cppcheck (platform: espressif32; board: esp32-s3-devkitc-1; framework: espidf)
+--------------------------------------------------------------------------------
+src\app_tasks.c:445: [low:style] The function 'app_tasks_start' is never used. [unusedFunction]
+src\main.c:11: [low:style] The function 'app_main' is never used. [unusedFunction]
+========================== [PASSED] Took 1.32 seconds ==========================
+Component     HIGH    MEDIUM    LOW
+-----------  ------  --------  -----
+src            0        0        2
+Total          0        0        2
+Environment         Tool      Status    Duration
+------------------  --------  --------  ------------
+esp32-s3-devkitc-1  cppcheck  PASSED    00:00:01.319
+========================= 1 succeeded in 00:00:01.319 =========================

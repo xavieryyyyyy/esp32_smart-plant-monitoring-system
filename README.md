@@ -827,3 +827,9 @@ Manifests declare direct dependencies; the lock file records versions/hashes. Th
 ---
 
 [Back to contents](#contents) · [Development record](docs/progress.md) · [Test records](docs/results/)
+
+### Test result snapshots
+
+[Static analysis](docs/results/static-analysis-snapshot.png) · [Six monitoring tests on ESP32](docs/results/monitoring-six-tests.png) · [Offline unit and transport tests](docs/results/host-unit-tests-snapshot.png)
+
+Fresh static-analysis and offline test captures are dated 13 December 2026. The six-case ESP32 image preserves the earlier hardware run. See the [results index](docs/results/README.md) for scope and full logs.

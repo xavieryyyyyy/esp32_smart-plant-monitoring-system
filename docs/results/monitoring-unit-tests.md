@@ -62,3 +62,13 @@ it does not simulate a physical ADC fault.
 At this original baseline, cooldown was not implemented. The six-test run above supersedes that historical status.
 
 ![Unity test results](monitoring-unit-tests.png)
+
+## Evidence snapshots
+
+The six-case ESP32 Unity screenshot above is the original hardware capture, not a new board run. It is also available [at full size](monitoring-six-tests.png).
+
+A separate offline run on 13 December 2026 passed all **17 notification formatter cases**, the SMTP transport checks, timezone reruns, and MIME checks. It does not replace the six-case monitoring suite.
+
+![Offline unit and transport tests: actual captured output](host-unit-tests-snapshot.png)
+
+[Full offline output](host-unit-tests-snapshot-output.txt). This image renders the captured command output; no firmware upload or external notification was needed.

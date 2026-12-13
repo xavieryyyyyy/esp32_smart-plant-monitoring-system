@@ -28,3 +28,11 @@ Line numbers can change when explanatory comments are added. The captured output
 ## Scope and limitations
 
 PlatformIO reports component `src`. This does not establish coverage of the custom components under `components/`. No claim is made that the reported two findings are the only findings a broader analysis could produce. Static analysis does not replace hardware fault tests, stack measurements, or the six monitoring tests.
+
+## Result snapshot
+
+Fresh run on 13 December 2026: **0 high, 0 medium, 2 low**, passed in 1.319 seconds. Scope remains `src`; the two entry-point findings above remain.
+
+![Static analysis: actual captured output](static-analysis-snapshot.png)
+
+[Full output](static-analysis-snapshot-output.txt). The image renders this captured command output for readability; it is not an IDE screenshot.
