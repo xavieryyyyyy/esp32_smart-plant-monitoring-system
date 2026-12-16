@@ -343,7 +343,7 @@ The [approved phone-layout preview](docs/assets/notifications/mobile-design-prev
 
 Measurement Unix time is captured at acquisition start and kept unchanged. A copy is converted to PhST for display without changing the process timezone or monotonic cooldown/freshness timers. Clock-not-synchronized and DHT-unavailable paths retain explicit labels and the `Measured` field. The old failed-DHT timestamp omission is fixed. The serial clock-synchronization log remains UTC.
 
-Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. These are offline checks; actual phone/web recipient rendering remains pending. The gallery below records the earlier UTC/plain-text checkpoint.
+Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. Those checks cover offline rendering. The [lab output gallery](#gallery) separately shows the redesigned event in all four recipient apps.
 
 <a id="wifi"></a>
 ## <img src="docs/assets/readme/icons/Wifi.svg" width="24" height="24" alt=""> Wi-Fi, BLE provisioning, and time
@@ -474,7 +474,7 @@ These records distinguish hardware observations, controlled fault injection, and
 | T4 Policy | Real confirmed alert and cooldown suppression | [DRY → NORMAL → DRY](docs/results/notification-cooldown-test.md); six tests passed with screenshot evidence | Observed; queue-based cooldown limits apply |
 | T5 Wi-Fi loss | Detect loss, keep monitoring, reconnect | [Device-originated disconnect](docs/results/wifi-reconnection-test.md), about 4.83-second recovery | Partial; router outage/precise sensing continuity unproven |
 | T6 Service errors | Log rejection and bound retries | [Slack 503/429 injection](docs/results/slack-retry-test.md) | Partial; other channels and parser cases pending |
-| T7 Four channels | Matching real recipient outputs | [Same-event screenshots and serial results](docs/results/four-channel-delivery-test.md): NORMAL, 45%, 30 C, 72% RH, 05:23:26 UTC | Passed for earlier checkpoint; new layout receipt pending |
+| T7 Four channels | Matching real recipient outputs | [November recipient screenshots](#gallery) and [October delivery record](docs/results/four-channel-delivery-test.md) | Matching events visible in all four services for both layouts |
 | T8 Restart/recovery | Restart without hanging or disclosure | Saved Wi-Fi reused; [development observations](docs/progress.md) | Observed; endurance/repeated-cycle testing pending |
 
 ### Unit tests
@@ -542,34 +542,83 @@ Temporary disconnect, retry-injection, and timestamp test code was removed after
 <a id="gallery"></a>
 ## <img src="docs/assets/readme/icons/ScanLine.svg" width="24" height="24" alt=""> Lab output: Gmail, Telegram, Slack, and Discord
 
-The four original recipient screenshots below show one **Plant-01** event delivered through Gmail, Telegram, Slack, and Discord. The event was measured on **October 26, 2026 at 05:23:26 UTC** and reports **NORMAL**, **45% simulated moisture**, **30.0 °C**, and **72.0% relative humidity**.
+### After: Redesigned notifications
 
-The potentiometer moved from DRY into the NORMAL range. Three consecutive samples classified as NORMAL (33%, 42%, and 45%) confirmed the change. The notification task used the third sample for all four messages. In Slack and Discord, look for the NORMAL entry below the earlier DRY message. The corresponding serial log and recipient comparison are in the [matching-event test record](docs/results/four-channel-delivery-test.md).
+The latest supplied recipient screenshots show the same **Plant-01** event measured on **November 19, 2026 at 6:18:50 PM PhST (UTC+08:00)**. All four show **WET**, **100% simulated moisture**, **26.0 °C**, and **62.0% relative humidity**, with the reason **Confirmed moisture state**.
 
-These captures document the earlier UTC presentation. Recipient verification of the newer Philippine Standard Time layouts is still pending.
+#### Gmail
 
-<table>
-  <tr>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-gmail.png"><img src="docs/results/final-gmail.png" alt="Gmail matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/gmail-delivery-test.md">SMTP and inbox test record</a>
-    </td>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-telegram.png"><img src="docs/results/final-telegram.png" alt="Telegram matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/telegram-delivery-test.md">HTTP and bot-chat test record</a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-discord.png"><img src="docs/results/final-discord.png" alt="Discord matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/discord-delivery-test.md">Webhook delivery test record</a>
-    </td>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-slack.png"><img src="docs/results/final-slack.png" alt="Slack matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/slack-delivery-test.md">Timestamped Slack test record</a>
-    </td>
-  </tr>
-</table>
+![Gmail redesigned Plant-01 WET notification](docs/results/redesigned-gmail.png)
+
+HTML card with a WET badge and stacked readings.
+
+#### Telegram
+
+![Telegram redesigned Plant-01 WET notification](docs/results/redesigned-telegram.png)
+
+Formatted bot message with labeled readings and measurement time.
+
+#### Slack
+
+![Slack redesigned Plant-01 WET notification](docs/results/redesigned-slack.png)
+
+Channel message with grouped readings, timestamp, and reason.
+
+#### Discord
+
+![Discord redesigned Plant-01 WET notification](docs/results/redesigned-discord.png)
+
+Color-accented embed with vertically stacked fields.
+
+### Before and after
+
+The **before** screenshots show the October 26 NORMAL event (45% simulated moisture, 30.0 °C, 72.0% relative humidity) at 05:23:26 UTC. The **after** screenshots show the November 19 WET event in the redesigned layouts. The two runs illustrate how the presentation changed.
+
+<details>
+<summary><strong>Gmail</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Gmail before](docs/results/final-gmail.png)](docs/results/final-gmail.png) | [![Gmail after](docs/results/redesigned-gmail.png)](docs/results/redesigned-gmail.png) |
+
+HTML card with a WET badge and stacked readings.
+
+</details>
+
+<details>
+<summary><strong>Telegram</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Telegram before](docs/results/final-telegram.png)](docs/results/final-telegram.png) | [![Telegram after](docs/results/redesigned-telegram.png)](docs/results/redesigned-telegram.png) |
+
+Formatted bot message with labeled readings and measurement time.
+
+</details>
+
+<details>
+<summary><strong>Slack</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Slack before](docs/results/final-slack.png)](docs/results/final-slack.png) | [![Slack after](docs/results/redesigned-slack.png)](docs/results/redesigned-slack.png) |
+
+Channel message with grouped readings, timestamp, and reason.
+
+</details>
+
+<details>
+<summary><strong>Discord</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Discord before](docs/results/final-discord.png)](docs/results/final-discord.png) | [![Discord after](docs/results/redesigned-discord.png)](docs/results/redesigned-discord.png) |
+
+Color-accented embed with vertically stacked fields.
+
+</details>
+
+The [October matching-event test record](docs/results/four-channel-delivery-test.md) preserves the earlier serial and recipient evidence. The November screenshots verify recipient visibility of the redesigned event.
 
 ### Reproduce the demonstration
 
@@ -771,7 +820,7 @@ One run logged advertising error `rc = 30` during cleanup after acceptance/IP ac
 | Freshness | Event age before each sender; queue waiting can produce old messages |
 | Connectivity | Reprovision trigger, prolonged outage and endurance tests |
 | API resilience | Other-channel retry/rate/error handling; Slack parser/failure coverage |
-| Verification | Raw conversion, live new-layout receipt, numeric injection, stack margins, queue pressure, sequence gap, certificate rejection, custom-component analysis |
+| Verification | Raw conversion, numeric injection, stack margins, queue pressure, sequence gap, certificate rejection, custom-component analysis |
 | Submission | Author review of the completed report and video/live demo |
 
 These items remain visible so a reviewer can separate implementation from proof. Changes need their own reviewed milestones and repeat-test evidence.
