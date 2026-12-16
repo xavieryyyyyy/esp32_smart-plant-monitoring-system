@@ -17,7 +17,7 @@ Yestin John Paraguya · Kenneth Restauro · Regine Bermudo
 <a id="contents"></a>
 ## Contents
 
-[Overview](#overview) · [Hardware](#hardware) · [Wiring](#wiring) · [Build and configuration](#setup) · [Architecture](#architecture) · [Sensor and notification policy](#policy) · [Wi-Fi setup](#wifi) · [Service setup](#integrations) · [Security](#security) · [Verification](#verification) · [Delivery gallery](#gallery) · [Lab requirements](#lab-requirements) · [Repository map](#repository-map) · [Troubleshooting](#troubleshooting) · [Known limits](#limitations) · [Development history](#history) · [References](#references)
+[Overview](#overview) · [Hardware](#hardware) · [Wiring](#wiring) · [Build and configuration](#setup) · [Architecture](#architecture) · [Sensor and notification policy](#policy) · [Wi-Fi setup](#wifi) · [Service setup](#integrations) · [Security](#security) · [Verification](#verification) · [Lab output](#gallery) · [Lab requirements](#lab-requirements) · [Repository map](#repository-map) · [Troubleshooting](#troubleshooting) · [Known limits](#limitations) · [Development history](#history) · [References](#references)
 
 <a id="overview"></a>
 ## <img src="docs/assets/readme/icons/BookOpen.svg" width="24" height="24" alt=""> Project overview
@@ -194,6 +194,14 @@ PlatformIO's Build checkmark compiles; Upload writes the board. Exit the monitor
 
 <a id="architecture"></a>
 ## <img src="docs/assets/readme/icons/Workflow.svg" width="24" height="24" alt=""> Architecture and data ownership
+
+### End-to-end flow
+
+1. **Start and connect.** `app_main()` starts the connectivity and application tasks. A phone can provision Wi-Fi over BLE on first setup. The ESP32-S3 stores the Wi-Fi credentials in NVS and uses them to reconnect. Once connected, SNTP supplies the clock used for measurement timestamps.
+2. **Acquire.** Every five seconds the Sensor task reads the potentiometer through the ADC and the DHT11 for air temperature and relative humidity. It timestamps the sample and copies it into the reading queue.
+3. **Decide.** The Monitoring task checks sample age and validity, converts the ADC value to a simulated moisture percentage, and classifies it as DRY, NORMAL, or WET. Three consecutive readings in the same class confirm a state. The initial confirmed state and later changes can enqueue an event, subject to the separate DRY and WET cooldowns.
+4. **Deliver.** The Notification task takes one captured event from the notification queue and sends its values to Slack and Discord via HTTPS webhooks, Telegram via its HTTPS Bot API, and Gmail via SMTP over TLS. Dispatch is sequential, and a failure in one service still lets the task attempt the next. Sensing continues in its own task during delivery.
+5. **Verify.** The serial log records state confirmation and service acceptance. The recipients display the event itself. The [four-channel output](#gallery) shows how the device ID, measurement time, and readings tie those records together.
 
 ### System block diagram
 
@@ -532,30 +540,32 @@ The clean build succeeded and warning search returned no matches. Cppcheck passe
 Temporary disconnect, retry-injection, and timestamp test code was removed after each experiment. Cleanup runs are recorded; these are not normal-operation triggers.
 
 <a id="gallery"></a>
-## <img src="docs/assets/readme/icons/ScanLine.svg" width="24" height="24" alt=""> Recipient delivery gallery
+## <img src="docs/assets/readme/icons/ScanLine.svg" width="24" height="24" alt=""> Lab output: Gmail, Telegram, Slack, and Discord
 
-These screenshots show the earlier UTC/plain-text presentation. Real receipt of the new PhST/native layouts remains pending.
+The four original recipient screenshots below show one **Plant-01** event delivered through Gmail, Telegram, Slack, and Discord. The event was measured on **October 26, 2026 at 05:23:26 UTC** and reports **NORMAL**, **45% simulated moisture**, **30.0 °C**, and **72.0% relative humidity**.
 
-These four screenshots show the same Plant-01 event measured at **2026-10-26 05:23:26 UTC**: NORMAL, 45% simulated moisture, 30.0 C, and 72.0% RH. The [matching-event record](docs/results/four-channel-delivery-test.md) includes the serial results and screenshot comparison. Earlier DRY entries visible in Discord and Slack are separate events.
+The potentiometer moved from DRY into the NORMAL range. Three consecutive samples classified as NORMAL (33%, 42%, and 45%) confirmed the change. The notification task used the third sample for all four messages. In Slack and Discord, look for the NORMAL entry below the earlier DRY message. The corresponding serial log and recipient comparison are in the [matching-event test record](docs/results/four-channel-delivery-test.md).
+
+These captures document the earlier UTC presentation. Recipient verification of the newer Philippine Standard Time layouts is still pending.
 
 <table>
   <tr>
     <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-gmail.png"><img src="docs/assets/readme/evidence-gmail.png" alt="Gmail matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
+      <a href="docs/results/final-gmail.png"><img src="docs/results/final-gmail.png" alt="Gmail matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
       <a href="docs/results/gmail-delivery-test.md">SMTP and inbox test record</a>
     </td>
     <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-telegram.png"><img src="docs/assets/readme/evidence-telegram.png" alt="Telegram matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
+      <a href="docs/results/final-telegram.png"><img src="docs/results/final-telegram.png" alt="Telegram matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
       <a href="docs/results/telegram-delivery-test.md">HTTP and bot-chat test record</a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-discord.png"><img src="docs/assets/readme/evidence-discord.png" alt="Discord matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
+      <a href="docs/results/final-discord.png"><img src="docs/results/final-discord.png" alt="Discord matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
       <a href="docs/results/discord-delivery-test.md">Webhook delivery test record</a>
     </td>
     <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-slack.png"><img src="docs/assets/readme/evidence-slack.png" alt="Slack matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
+      <a href="docs/results/final-slack.png"><img src="docs/results/final-slack.png" alt="Slack matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
       <a href="docs/results/slack-delivery-test.md">Timestamped Slack test record</a>
     </td>
   </tr>
