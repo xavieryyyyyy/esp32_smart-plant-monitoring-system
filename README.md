@@ -817,7 +817,6 @@ The README follows the section order requested for this plant-monitor project. T
 | FT-01 through FT-10 and three scheduling/mutex fault experiments | Not recorded; existing plant-monitor tests exercise different behavior |
 | Circuit, system, task, state, and finished-system visuals | Physical circuit, system/task diagrams, moisture-state diagram, and recipient captures included; Wokwi evidence missing |
 | Separate report at `docs/laboratory-report.pdf` | Plant-monitor report is at `docs/technical-report.pdf`; no room-monitor report at the requested path |
-| Hackster.io article | No publication link recorded |
 
 The earlier permission reported for plant-monitor hardware/channel substitutions does not establish permission to replace this room-monitor assignment. README restructuring alone cannot close these implementation and assessment gaps.
 
