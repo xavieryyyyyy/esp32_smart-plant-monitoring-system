@@ -203,8 +203,196 @@ If knob direction is reversed, swap only the potentiometer's two outer supply co
 
 The actual bench assembly uses the ESP32-S3 N16R8, a rotary potentiometer, and the DHT11 module. Open the photo for full resolution. Refer to the electrical diagram and pin table for individual connections; some terminal labels are obscured in the photograph.
 
+<a id="task-design"></a>
+## Task Design
+
+| Task | Responsibility | Trigger / period | Priority | Communication | Typical blocked condition |
+|---|---|---|---|---|---|
+| Sensor | Initializes ADC/DHT; timestamps and acquires samples | Five seconds | 5 | Sends copied samples to reading queue | `vTaskDelayUntil()` |
+| Monitoring | Checks sequence/age, classifies, confirms, evaluates cooldown | Incoming sample | 4 | Receives readings; sends confirmed events | Waiting for reading queue |
+| Notification | Formats a captured event and attempts each service | Incoming confirmed event | 3 | Receives event snapshot; calls service senders | Waiting for event queue or network I/O |
+| Reconnect | Retries station association using stored credentials | Wi-Fi/provisioning task notification | 3 | Reads event flags; retries connection with backoff up to 30 seconds | Notification wait or backoff delay |
+
+Sensor, monitoring, and reconnect each receive a 4096-byte stack; notification delivery receives 8192 bytes. These are ESP-IDF byte allocations, not measured stack headroom. Sensing has precedence over monitoring and networking when those tasks are ready on the same CPU; response deadlines have not been measured. The tasks are not explicitly pinned to cores.
+
+<a id="inter-task-communication"></a>
+## Inter-Task Communication
+
+The sensor task owns hardware access. Queue sends copy structures by value, so a later acquisition cannot overwrite a queued sample. Each sample carries sequence, monotonic acquisition time, optional UTC time, ADC/DHT results, and values. Notification events copy the sample and an eight-byte state string. Monitoring owns its state/cooldown object. Only the notification task calls senders; Slack's static retry state relies on this single-caller design.
+
+Both queues use nonblocking sends: a full queue logs a warning and drops the new item. A later sequence gap resets confirmation. Dropped notification transitions are not automatically replayed.
+
+### Connectivity event flags
+
+| Flag | Producer and changes | Consumer |
+|---|---|---|
+| `WIFI_READY_BIT` / `BIT0` | IP-acquired callback sets it; station-disconnect callback clears it | Readiness queries and reconnect task |
+| `PROVISIONING_BIT` / `BIT1` | Setup path/provisioning start sets it; provisioning end clears it | Reconnect task pauses its attempts while setup is active |
+| `TIME_READY_BIT` / `BIT2` | SNTP synchronization callback sets it; a Wi-Fi drop does not clear it | Acquisition time-valid check and sender readiness queries |
+
+Wi-Fi and provisioning callbacks notify the reconnect task to perform delayed work outside the callbacks. These notifications request connection work; they do not carry sensor readings.
+
+### Shared resources and the mutex requirement
+
+Sensor hardware belongs to the sensor task, monitoring state belongs to the monitoring task, and external senders have one caller. Queues copy data and event-group APIs manage the readiness flags. There is no application-created FreeRTOS mutex in the current source. The supplied room-monitor lab explicitly requires a meaningful mutex and an explanation of its shared resource, competing tasks, and prevented failure. Single ownership does not satisfy that separate mutex requirement.
+
+<a id="state-machine"></a>
+## State Machine
+
+The moisture state starts at `UNKNOWN`. Three matching valid readings confirm DRY, NORMAL, or WET. A new candidate resets the consecutive count; an ADC error, a missing sequence, or a stale sample breaks the streak.
+
+```mermaid
+stateDiagram-v2
+    [*] --> UNKNOWN
+    UNKNOWN --> DRY: 3 matching valid readings below 30%
+    UNKNOWN --> NORMAL: 3 matching valid readings from 30% to 70%
+    UNKNOWN --> WET: 3 matching valid readings above 70%
+    DRY --> NORMAL: 3 NORMAL readings
+    DRY --> WET: 3 WET readings
+    NORMAL --> DRY: 3 DRY readings
+    NORMAL --> WET: 3 WET readings
+    WET --> DRY: 3 DRY readings
+    WET --> NORMAL: 3 NORMAL readings
+```
+
+Figure: confirmed moisture states. Cooldown affects notification eligibility after a transition; it does not stop the local state from changing. This is separate from the ACTIVE/INACTIVE motion state machine required by the supplied room-monitor lab.
+
+<a id="policy"></a>
+### Sensor and notification policy
+
+#### Conversion and thresholds
+
+```text
+simulated_percent = (raw × 100) / 4095
+```
+
+The ADC uses 12-bit readings and 12 dB attenuation. Integer division truncates the result: 0 maps to 0%, 4095 to 100%. This is not a calibrated voltage, knob angle, or soil water percentage; endpoint saturation is possible.
+
+| Index | State | Demonstration meaning |
+|---|---|---|
+| Below 30% | DRY | Low input |
+| 30–70%, inclusive | NORMAL | Middle input; recovery state |
+| Above 70% | WET | High input |
+
+Stationary raw ranges of 3345–3355 and 1814–1819 were observed at two positions. No smoothing was added. Thresholds were selected for bench demonstration, not a particular plant. A future real-sensor calibration must measure dry/wet soil endpoints, establish response direction, derive an index, and repeat threshold/fault tests. Those soil measurements have not been performed.
+
+#### Validation
+
+- ADC errors preserve the driver result; successful values must lie within 0–4095.
+- DHT errors preserve the driver result; successful temperature/humidity must be finite, and humidity must lie within 0–100%.
+- Caller outputs update only after success and validation.
+- Temperature finiteness is checked, but a DHT-specific physical temperature-range check is not implemented.
+- Monitoring rejects future acquisition timestamps or age above 10 seconds. Exactly 10 seconds is accepted by the comparison but not separately tested.
+- ADC errors, stale rejection, and sequence gaps break the confirmation streak.
+
+An in-range ADC value does not prove that the potentiometer is connected. Freshness is checked at monitoring, not again before each external delivery.
+
+#### Confirmation, initial report, and recovery
+
+The confirmed state starts at `UNKNOWN`. Three matching valid readings establish the initial state and queue an eligible first event. Later confirmed changes produce further events. Confirmation uses consecutive readings. Separate entry and exit hysteresis bands are not implemented.
+
+At a five-second period the first-to-third sample span is about ten seconds. The initial two-second sensor delay explains confirmations near 12.5 seconds in recorded runs.
+
+DRY and WET each have a 15-minute cooldown; NORMAL recovery remains eligible. The default is initialized in `monitoring_init()` as `15LL * 60LL * 1000000LL`. It is a field of `monitoring_t`, not a phone setting.
+
+Cooldown starts on successful **enqueue**, not completed recipient delivery, and resets on reboot. Holding a state does not produce periodic reminders. Suppressed transitions are not automatically retried when cooldown expires. Failed events are not stored durably or replayed on reconnect.
+
+#### Message contents and layout
+
+The notification task passes one `notification_message_t` snapshot to all four senders. The shared [formatter](components/notifications/notification_format.c) chooses each service's native layout, keeping the same captured values. Example display values, not a new delivery observation:
+
+```text
+Plant-01
+Condition update
+State: DRY
+Simulated moisture: 26%
+Temperature: 28.0 °C
+Humidity: 77.0%
+Measured: 26 October 2026, 8:15:54 AM PhST
+UTC+08:00
+Reason: Confirmed moisture state
+Moisture is simulated using a potentiometer.
+```
+
+| Service | Presentation |
+|---|---|
+| Gmail | Fluid green card with vertically stacked readings, smaller padding/type on narrow screens, measured time and reason; HTML plus a complete plain-text alternative and an inline plant mark |
+| Telegram | Bold labels, grouped readings and captured PhST time, using HTML parse mode |
+| Slack | Native header and full-width text sections; grouped readings wrap without a two-column field grid, with complete notification/screen-reader fallback text |
+| Discord | Native colored embed with six full-width fields, no blank spacer, qualification footer, and mentions disabled |
+
+The [approved phone-layout preview](docs/assets/notifications/mobile-design-preview.png) is illustrative; the [earlier design](docs/assets/notifications/design-preview.png) is retained for comparison. Inter is the preferred email font with Arial/system fallbacks; native chat fonts and exact spacing remain client-controlled. The firmware does not fetch remote fonts or images for the email mark.
+
+Measurement Unix time is captured at acquisition start and kept unchanged. A copy is converted to PhST for display without changing the process timezone or monotonic cooldown/freshness timers. Clock-not-synchronized and DHT-unavailable paths retain explicit labels and the `Measured` field. The old failed-DHT timestamp omission is fixed. The serial clock-synchronization log remains UTC.
+
+Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. These are offline checks; actual phone/web recipient rendering remains pending. The gallery below records the earlier UTC/plain-text checkpoint.
+
+<a id="repository-map"></a>
+## Repository Structure
+
+Start with the [code guide](docs/code-guide.md) for a file-by-file explanation, ownership rules, error paths, and serial-log meanings. The same connections are summarized in Appendix C of the [technical report](docs/technical-report.pdf).
+
+| Read in this order | What it does | Where its output goes |
+|---|---|---|
+| `src/main.c` | Starts tasks and connectivity | `app_tasks_start()` and `connectivity_start()` |
+| `components/sensors/include/sensors.h` | Defines the sample shared by tasks | Acquisition, monitoring, notification snapshots |
+| `components/sensors/sensors.c` | Reads GPIO1 ADC and GPIO2 DHT11; validates measurements | `sensor_task` puts samples in `reading_queue` |
+| `components/monitoring/monitoring.c` | Converts, classifies, confirms, checks per-state cooldown | `monitoring_task` queues eligible transition snapshots |
+| `src/app_tasks.c` | Owns application queues/tasks and a shared event snapshot | `notification_task` calls four senders sequentially |
+| `components/connectivity/connectivity.c` | BLE provisioning, Wi-Fi recovery, SNTP, readiness flags | Acquisition timestamps and sender readiness queries |
+| `components/notifications/notification_format.c` | Shared native layouts, PhST conversion, email HTML and fallbacks | Used by all four senders; tested without networking |
+| `components/notifications/*.c` | Slack/Discord/Telegram HTTPS and Gmail SMTP | External services, then recipient applications |
+| `test/test_monitoring/test_main.c` | Six monitoring logic tests | Unity results; test firmware replaces the application |
+
+Headers declare interfaces; CMake compiles sources and exposes required components; `idf_component.yml` files declare managed packages. The [build-file guide](docs/code-guide.md#build-and-configuration-files) explains why all three are needed.
+
+Documentation entry points: [guide](docs/README.md), [code guide](docs/code-guide.md), [grading coverage](docs/rubric-checklist.md), [test/access plan](docs/test-plan.md), and [results index](docs/results/README.md).
+
+```text
+.
+├── README.md
+├── platformio.ini
+├── CMakeLists.txt
+├── partitions.csv
+├── sdkconfig.esp32-s3-devkitc-1
+├── dependencies.lock
+├── src/
+│   ├── main.c                       # Startup only
+│   ├── app_tasks.c                  # Tasks, queues, captured event data
+│   ├── app_tasks.h
+│   ├── CMakeLists.txt
+│   └── idf_component.yml            # DHT dependency
+├── components/
+│   ├── sensors/                     # Acquisition and checks
+│   ├── monitoring/                  # Conversion, states, cooldown
+│   ├── connectivity/                # BLE, Wi-Fi, SNTP
+│   └── notifications/
+│       ├── notifications.c          # Slack and bounded retry policy
+│       ├── discord.c
+│       ├── telegram.c
+│       ├── notification_format.c/.h  # Layouts, PhST, fallbacks
+│       ├── assets/                  # Inline email mark and notice
+│       ├── gmail.c
+│       ├── config.example.h         # Placeholders, tracked
+│       ├── config.local.h           # Private, ignored; create locally
+│       ├── include/notifications.h
+│       ├── CMakeLists.txt
+│       └── idf_component.yml
+├── scripts/                         # CMake refresh and offline format-test runner
+├── tests/host/                      # Offline formatting/SMTP checks
+├── test/test_monitoring/test_main.c
+└── docs/
+    ├── progress.md
+    ├── results/                     # Test records and screenshots
+    └── assets/readme/               # Header, logos, icons, wiring
+```
+
+Custom components expose APIs through their own `include/` directories and declare dependencies in CMake. Root `include/`, `lib/`, and `test/README` are PlatformIO scaffolding. `.pio/` and `managed_components/` are generated/downloaded content and are ignored.
+
+The refresh script compares component CMake/manifest modification times against `build.ninja`, then touches root CMake to trigger reconfiguration. It addressed stale source lists encountered when adding sender files. Explicit `SRCS` entries are still required; future untested build changes can still need a clean rebuild.
+
 <a id="setup"></a>
-## <img src="docs/assets/readme/icons/Terminal.svg" width="24" height="24" alt=""> Build and configure
+## Getting Started
 
 ### 1. Open the project root
 
