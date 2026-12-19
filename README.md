@@ -4,7 +4,7 @@
 
 # ESP32 Smart Plant Monitoring System
 
-An ESP32-S3 reads a potentiometer and a DHT11 every five seconds, confirms changes in simulated moisture, and sends condition updates through four Internet services. Acquisition, monitoring, and delivery run in separate FreeRTOS tasks.
+An ESP32-S3 reads a potentiometer and a DHT11 every five seconds, confirms changes in simulated moisture, and sends condition updates through four Internet services. Separate FreeRTOS tasks handle sampling, state decisions, and delivery.
 
 **BCA152 Microcontrollers · B186 · Project 1 · MSU–IIT**<br>
 Yestin John Paraguya · Kenneth Restauro · Regine Bermudo
@@ -12,19 +12,22 @@ Yestin John Paraguya · Kenneth Restauro · Regine Bermudo
 [Repository](https://github.com/xavieryyyyyy/esp32_smart-plant-monitoring-system) · [Development record](docs/progress.md) · [Technical report](docs/technical-report.pdf) · [Test evidence](#verification) · [Submission checklist](#lab-requirements)
 
 > **Hardware and channel adaptations**  
-> A potentiometer simulates moisture; a DHT11 measures air temperature and relative humidity. The original brief specifies a capacitive soil sensor, DHT22, Gmail, WhatsApp, Telegram, and X. This implementation uses Gmail, Telegram, Discord, and Slack. The builder reports instructor permission for these adaptations. Simulated moisture is not soil calibration, and the substituted channels are identified throughout this guide.
+> A potentiometer simulates moisture; a DHT11 measures air temperature and relative humidity. The earlier plant-monitor brief specifies a capacitive soil sensor, DHT22, Gmail, WhatsApp, Telegram, and X. This implementation uses Gmail, Telegram, Discord, and Slack. The team reports instructor permission for these plant-monitor adaptations. Simulated moisture is not soil calibration, and the substituted channels are identified throughout this guide.
 
 <a id="contents"></a>
-## Contents
+**Contents**
 
-[Overview](#overview) · [Hardware](#hardware) · [Wiring](#wiring) · [Build and configuration](#setup) · [Architecture](#architecture) · [Sensor and notification policy](#policy) · [Wi-Fi setup](#wifi) · [Service setup](#integrations) · [Security](#security) · [Verification](#verification) · [Delivery gallery](#gallery) · [Lab requirements](#lab-requirements) · [Repository map](#repository-map) · [Troubleshooting](#troubleshooting) · [Known limits](#limitations) · [Development history](#history) · [References](#references)
+[Project Overview](#overview) · [Features](#features) · [Learning Objectives](#learning-objectives) · [System Architecture](#architecture) · [FreeRTOS Architecture](#freertos-architecture) · [Hardware / Simulated Components](#hardware) · [Pin Configuration](#wiring) · [Task Design](#task-design) · [Inter-Task Communication](#inter-task-communication) · [State Machine](#state-machine) · [Repository Structure](#repository-map) · [Getting Started](#setup) · [Building the Project](#building-the-project) · [Unit Testing](#unit-testing) · [Static Code Analysis](#static-code-analysis) · [Functional Verification](#verification) · [Engineering Decisions](#engineering-decisions) · [Limitations](#limitations) · [Future Improvements](#future-improvements) · [References and Acknowledgments](#references)
 
 <a id="overview"></a>
-## <img src="docs/assets/readme/icons/BookOpen.svg" width="24" height="24" alt=""> Project overview
+## Project Overview
 
-The potentiometer makes dry, normal, and wet input levels repeatable on the bench without a soil sensor. The DHT11 supplies independent environmental readings. The firmware is written in C using **ESP-IDF**, including its integrated FreeRTOS implementation. It does not use Arduino, `setup()`, or `loop()`.
+The potentiometer makes dry, normal, and wet input levels repeatable on the bench without a soil sensor. The DHT11 supplies independent environmental readings. The firmware uses C, ESP-IDF, and its integrated FreeRTOS implementation. There is no Arduino code, `setup()`, or `loop()`.
 
-No external application server, MQTT broker, cloud database, custom mobile app, or irrigation controller is part of this implementation.
+The device sends directly to the four services. It has no application server, MQTT broker, cloud database, custom mobile app, or irrigation controller.
+
+<a id="features"></a>
+## Features
 
 | Behavior | Current implementation |
 |---|---|
@@ -39,10 +42,109 @@ No external application server, MQTT broker, cloud database, custom mobile app, 
 | Time display | Captured UTC measurement shown in twelve-hour PhST (UTC+08:00) |
 | Quality checks | Six monitoring cases; offline layout/MIME checks; build and Cppcheck records |
 
-The assembly photograph, editable technical report, and rendered PDF are included. The demonstration video is deferred, and several fault-path checks remain open. The [rubric checklist](docs/rubric-checklist.md) maps evidence and gaps to the original grading categories; it does not predict a grade or claim complete lab acceptance.
+The repository includes the assembly photograph, editable technical report, and rendered PDF. The demonstration video is deferred, and several fault-path checks remain open. The [rubric checklist](docs/rubric-checklist.md) maps evidence and gaps to the original grading categories; unresolved checks remain listed there.
+
+<a id="learning-objectives"></a>
+## Learning Objectives
+
+This project gives us practice in:
+
+- Reading ADC and DHT measurements through ESP-IDF drivers, with errors kept separate from valid values.
+- Splitting acquisition, monitoring, and network delivery into tasks with explicit priorities and blocking waits.
+- Passing copied samples through queues and using event flags and task notifications for connection state.
+- Keeping classification and cooldown logic separate from hardware so it can be tested.
+- Checking firmware through builds, unit tests, static analysis, and recorded hardware observations.
+- Documenting configuration, debugging decisions, and test limits so another developer can reproduce the work.
+
+The supplied *Laboratory Activity No. 1: Real-Time Multisensor Room Monitoring System* also requires a mutex, Wokwi, display navigation, and an ACTIVE/INACTIVE state machine. Those are not implemented in this plant monitor. Its README structure is used here; its room-monitor requirements are not treated as completed.
+
+<a id="architecture"></a>
+## System Architecture
+
+### System block diagram
+
+```mermaid
+flowchart LR
+    POT[Potentiometer: simulated moisture] --> ADC[ESP32-S3 ADC]
+    DHT[DHT11: air temperature and humidity] --> GPIO[ESP32-S3 GPIO]
+    ADC --> FW[ESP-IDF and FreeRTOS]
+    GPIO --> FW
+    PHONE[Android provisioning app] -. BLE setup .-> FW
+    FW <-->|Wi-Fi| NET[Internet]
+    NET --> NTP[Time synchronization]
+    NET --> SLACK[Slack HTTPS]
+    NET --> DISCORD[Discord HTTPS]
+    NET --> TELEGRAM[Telegram HTTPS]
+    NET --> GMAIL[Gmail SMTP over TLS]
+```
+
+Figure: sensors connect to the ESP32-S3; BLE configures Wi-Fi, which carries time synchronization and service requests.
+
+### Processing flow
+
+```mermaid
+flowchart TD
+    READ[Acquire and timestamp] --> Q[Reading queue]
+    Q --> SEQ[Check sequence; reset on gap]
+    SEQ --> AGE{Age within 0 to 10 seconds?}
+    AGE -->|No| DROP[Reset streak and discard]
+    AGE -->|Yes| VALID{ADC result OK?}
+    VALID -->|No| RESET[Reset streak and log error]
+    VALID -->|Yes| PCT[Convert and classify]
+    PCT --> CONF{Third consecutive match and state changed?}
+    CONF -->|No| LOCAL[Continue local logging]
+    CONF -->|Yes| COOL{Notification eligible?}
+    COOL -->|No| SUP[Log cooldown suppression]
+    COOL -->|Yes| EVENT[Queue event; record cooldown if queued]
+    EVENT --> FORMAT[Format captured sample]
+    FORMAT --> SEND[Attempt each external service]
+```
+
+DHT health is independent from ADC validity. A DHT timeout does not invalidate a valid moisture observation; its notification reports temperature/humidity as unavailable. A stale sample is discarded before either sensor is processed.
+
+Figure: acquisition, validation, confirmation, cooldown, and dispatch in the order the firmware processes each sample.
+
+<a id="freertos-architecture"></a>
+## FreeRTOS Architecture
+
+### Task-communication diagram
+
+```mermaid
+flowchart TB
+    MAIN[app_main] --> START[app_tasks_start]
+    MAIN --> CONN[connectivity_start]
+    START --> S[Sensor: priority 5 / 4096 bytes]
+    S -->|Copies sensor_reading_t| RQ[Reading queue: 4 samples]
+    RQ --> M[Monitoring: priority 4 / 4096 bytes]
+    M -->|Copies notification_event_t| NQ[Event queue: 4 events]
+    NQ --> N[Notifications: priority 3 / 8192 bytes]
+    N --> API[Slack then Discord then Telegram then Gmail]
+    CONN --> EG[Event group: Wi-Fi / provisioning / time]
+    CONN --> RC[Reconnect: priority 3 / 4096 bytes]
+    EG -. readiness checks .-> N
+    EG -. connection state .-> RC
+    EVENTS[Wi-Fi / IP / provisioning events] --> EG
+    EVENTS -->|Task notification| RC
+```
+
+Figure: samples and confirmed events pass through separate queues. Connectivity callbacks update readiness flags and wake the reconnect task.
+
+### Scheduling and task states
+
+The sensor task has priority 5, monitoring has priority 4, and notification delivery and Wi-Fi reconnection have priority 3. Sampling takes precedence over processing and network work. Monitoring needs to drain samples promptly; delivery can tolerate more delay. These choices have not been validated as hard real-time deadlines.
+
+| State | Meaning in this firmware |
+|---|---|
+| Running | A task is executing, such as the sensor task reading the ADC |
+| Ready | A task can execute and is waiting for a CPU to schedule it |
+| Blocked | The sensor task waits for its next period; consumers wait on queues; reconnect waits for a notification or backoff |
+| Suspended | No normal application path explicitly suspends these worker tasks |
+| Deleted | No normal application path explicitly deletes these worker tasks |
+
+`vTaskDelayUntil()` uses the previous scheduled wake time to set the next five-second period. A relative `vTaskDelay()` after each read would add the work's execution time to every interval and allow timing drift. A long overrun can still make a sample late; the delay API alone does not guarantee deadlines.
 
 <a id="hardware"></a>
-## <img src="docs/assets/readme/icons/Cpu.svg" width="24" height="24" alt=""> Hardware and environment
+## Hardware / Simulated Components
 
 | Item | Purpose | Details |
 |---|---|---|
@@ -69,12 +171,12 @@ The assembly photograph, editable technical report, and rendered PDF are include
 | Flash configuration | 16 MB |
 | Factory app partition | 4 MB |
 
-`platformio.ini` currently uses the unpinned platform identifier `espressif32`. These recorded versions aid reproduction; they do not guarantee that a fresh installation resolves the same tools. Managed-component versions and hashes are in [dependencies.lock](dependencies.lock).
+`platformio.ini` currently uses the unpinned platform identifier `espressif32`. A fresh installation may resolve different versions. Managed-component versions and hashes are in [dependencies.lock](dependencies.lock).
 
-The base profile may be described as N8 / 8 MB / no PSRAM in PlatformIO output. It is a base profile, not identification of the physical module. Flash size is overridden in this project. No verified PSRAM-use claim is made.
+PlatformIO may describe the base profile as N8 / 8 MB / no PSRAM; that description does not identify the physical module. Flash size is overridden in this project. PSRAM operation has not been verified.
 
 <a id="wiring"></a>
-## <img src="docs/assets/readme/icons/Cable.svg" width="24" height="24" alt=""> Wiring
+## Pin Configuration
 
 Disconnect USB power before changing connections. Follow the actual GPIO labels rather than the position of a pin in a photograph of another board.
 
