@@ -464,175 +464,12 @@ CONFIG_MBEDTLS_HAVE_TIME_DATE=y
 
 Flash capacity and application capacity differ. [partitions.csv](partitions.csv) reserves NVS at `0x9000`, PHY data at `0xf000`, and a 4 MB factory app at `0x10000`. The earlier 1 MB app slot was too small after BLE support was added. This table has no OTA update slots.
 
-### 4. Build, upload, and monitor
-
-```powershell
-pio run
-pio device list
-pio run -t upload
-pio device monitor
-```
-
-If automatic port detection fails, substitute your board's port:
-
-```powershell
-pio run -t upload --upload-port COM10
-pio device monitor --port COM10 --baud 115200
-```
-
-PlatformIO's Build checkmark compiles; Upload writes the board. Exit the monitor with **Ctrl+C** if it holds the port. Compilation, boot, sensor operation, and recipient delivery are separate checks.
-
-<a id="architecture"></a>
-## <img src="docs/assets/readme/icons/Workflow.svg" width="24" height="24" alt=""> Architecture and data ownership
-
-### System block diagram
-
-```mermaid
-flowchart LR
-    POT[Potentiometer: simulated moisture] --> ADC[ESP32-S3 ADC]
-    DHT[DHT11: air temperature and humidity] --> GPIO[ESP32-S3 GPIO]
-    ADC --> FW[ESP-IDF and FreeRTOS]
-    GPIO --> FW
-    PHONE[Android provisioning app] -. BLE setup .-> FW
-    FW <-->|Wi-Fi| NET[Internet]
-    NET --> NTP[Time synchronization]
-    NET --> SLACK[Slack HTTPS]
-    NET --> DISCORD[Discord HTTPS]
-    NET --> TELEGRAM[Telegram HTTPS]
-    NET --> GMAIL[Gmail SMTP over TLS]
-```
-
-### Task diagram
-
-```mermaid
-flowchart TB
-    MAIN[app_main] --> START[app_tasks_start]
-    MAIN --> CONN[connectivity_start]
-    START --> S[Sensor: priority 5 / 4096 bytes]
-    S -->|Copies sensor_reading_t| RQ[Reading queue: 4 samples]
-    RQ --> M[Monitoring: priority 4 / 4096 bytes]
-    M -->|Copies notification_event_t| NQ[Event queue: 4 events]
-    NQ --> N[Notifications: priority 3 / 8192 bytes]
-    N --> API[Slack then Discord then Telegram then Gmail]
-    CONN --> EG[Event group: Wi-Fi / provisioning / time]
-    CONN --> RC[Reconnect: priority 3 / 4096 bytes]
-    EG -. readiness checks .-> N
-    EG -. connection state .-> RC
-    EVENTS[Wi-Fi / IP / provisioning events] --> EG
-    EVENTS -->|Task notification| RC
-```
-
-| Task | Responsibility | Scheduling |
-|---|---|---|
-| Sensor | Initializes ADC/DHT; timestamps and acquires samples | `vTaskDelayUntil()`, five-second period |
-| Monitoring | Checks sequence/age, classifies, confirms, evaluates cooldown | Blocks on reading queue |
-| Notification | Formats one captured event; attempts each service | Blocks on event queue; networking runs here |
-| Reconnect | Retries station association using stored credentials | Task notifications and backoff up to 30 seconds |
-
-Stack allocations are ESP-IDF bytes, not measured headroom. Higher sensing priority gives it precedence over monitoring/network work; this is not a measured hard real-time guarantee. Tasks are not explicitly pinned to cores.
-
-The sensor task owns hardware access. Queue sends copy structures by value, so a later acquisition cannot overwrite a queued sample. Each sample carries sequence, monotonic acquisition time, optional UTC time, ADC/DHT results, and values. Notification events copy the sample and an eight-byte state string. Monitoring owns its state/cooldown object. Only the notification task calls senders; Slack's static retry state relies on this single-caller design.
-
-Both queues use nonblocking sends: a full queue logs a warning and drops the new item. A later sequence gap resets confirmation. Dropped notification transitions are not automatically replayed.
-
-### Processing flow
-
-```mermaid
-flowchart TD
-    READ[Acquire and timestamp] --> Q[Reading queue]
-    Q --> SEQ[Check sequence; reset on gap]
-    SEQ --> AGE{Age within 0 to 10 seconds?}
-    AGE -->|No| DROP[Reset streak and discard]
-    AGE -->|Yes| VALID{ADC result OK?}
-    VALID -->|No| RESET[Reset streak and log error]
-    VALID -->|Yes| PCT[Convert and classify]
-    PCT --> CONF{Third consecutive match and state changed?}
-    CONF -->|No| LOCAL[Continue local logging]
-    CONF -->|Yes| COOL{Notification eligible?}
-    COOL -->|No| SUP[Log cooldown suppression]
-    COOL -->|Yes| EVENT[Queue event; record cooldown if queued]
-    EVENT --> FORMAT[Format captured sample]
-    FORMAT --> SEND[Attempt each external service]
-```
-
-DHT health is independent from ADC validity. A DHT timeout does not invalidate a valid moisture observation; its notification reports temperature/humidity as unavailable. A stale sample is discarded before either sensor is processed.
-
-<a id="policy"></a>
-## <img src="docs/assets/readme/icons/Activity.svg" width="24" height="24" alt=""> Sensor and notification policy
-
-### Conversion and thresholds
-
-```text
-simulated_percent = (raw × 100) / 4095
-```
-
-The ADC uses 12-bit readings and 12 dB attenuation. Integer division truncates the result: 0 maps to 0%, 4095 to 100%. This is not a calibrated voltage, knob angle, or soil water percentage; endpoint saturation is possible.
-
-| Index | State | Demonstration meaning |
-|---|---|---|
-| Below 30% | DRY | Low input |
-| 30–70%, inclusive | NORMAL | Middle input; recovery state |
-| Above 70% | WET | High input |
-
-Stationary raw ranges of 3345–3355 and 1814–1819 were observed at two positions. No smoothing was added. Thresholds were selected for bench demonstration, not a particular plant. A future real-sensor calibration must measure dry/wet soil endpoints, establish response direction, derive an index, and repeat threshold/fault tests. Those soil measurements have not been performed.
-
-### Validation
-
-- ADC errors preserve the driver result; successful values must lie within 0–4095.
-- DHT errors preserve the driver result; successful temperature/humidity must be finite, and humidity must lie within 0–100%.
-- Caller outputs update only after success and validation.
-- Temperature finiteness is checked, but a DHT-specific physical temperature-range check is not implemented.
-- Monitoring rejects future acquisition timestamps or age above 10 seconds. Exactly 10 seconds is accepted by the comparison but not separately tested.
-- ADC errors, stale rejection, and sequence gaps break the confirmation streak.
-
-An in-range ADC value does not prove that the potentiometer is connected. Freshness is checked at monitoring, not again before each external delivery.
-
-### Confirmation, initial report, and recovery
-
-The confirmed state starts as `UNKNOWN`. Three matching valid readings establish the initial state and queue an eligible first event. Later confirmed changes produce further events. This uses consecutive readings rather than separate entry/exit hysteresis bands.
-
-At a five-second period the first-to-third sample span is about ten seconds. The initial two-second sensor delay explains confirmations near 12.5 seconds in recorded runs.
-
-DRY and WET each have a 15-minute cooldown; NORMAL recovery remains eligible. The default is initialized in `monitoring_init()` as `15LL * 60LL * 1000000LL`. It is a field of `monitoring_t`, not a phone setting.
-
-Cooldown starts on successful **enqueue**, not completed recipient delivery, and resets on reboot. Holding a state does not produce periodic reminders. Suppressed transitions are not automatically retried when cooldown expires. Failed events are not stored durably or replayed on reconnect.
-
-### Message contents and layout
-
-The notification task passes one `notification_message_t` snapshot to all four senders. The shared [formatter](components/notifications/notification_format.c) chooses each service's native layout, keeping the same captured values. Example display values, not a new delivery observation:
-
-```text
-Plant-01
-Condition update
-State: DRY
-Simulated moisture: 26%
-Temperature: 28.0 °C
-Humidity: 77.0%
-Measured: 26 October 2026, 8:15:54 AM PhST
-UTC+08:00
-Reason: Confirmed moisture state
-Moisture is simulated using a potentiometer.
-```
-
-| Service | Presentation |
-|---|---|
-| Gmail | Fluid green card with vertically stacked readings, smaller padding/type on narrow screens, measured time and reason; HTML plus a complete plain-text alternative and an inline plant mark |
-| Telegram | Bold labels, grouped readings and captured PhST time, using HTML parse mode |
-| Slack | Native header and full-width text sections; grouped readings wrap without a two-column field grid, with complete notification/screen-reader fallback text |
-| Discord | Native colored embed with six full-width fields, no blank spacer, qualification footer, and mentions disabled |
-
-The [approved phone-layout preview](docs/assets/notifications/mobile-design-preview.png) is illustrative; the [earlier design](docs/assets/notifications/design-preview.png) is retained for comparison. Inter is the preferred email font with Arial/system fallbacks; native chat fonts and exact spacing remain client-controlled. The firmware does not fetch remote fonts or images for the email mark.
-
-Measurement Unix time is captured at acquisition start and kept unchanged. A copy is converted to PhST for display without changing the process timezone or monotonic cooldown/freshness timers. Clock-not-synchronized and DHT-unavailable paths retain explicit labels and the `Measured` field. The old failed-DHT timestamp omission is fixed. The serial clock-synchronization log remains UTC.
-
-Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. These are offline checks; actual phone/web recipient rendering remains pending. The gallery below records the earlier UTC/plain-text checkpoint.
-
 <a id="wifi"></a>
-## <img src="docs/assets/readme/icons/Wifi.svg" width="24" height="24" alt=""> Wi-Fi, BLE provisioning, and time
+### Wi-Fi, BLE provisioning, and time
 
 BLE configures Wi-Fi; it does not deliver Internet notifications. The ESP32 runs NimBLE and Espressif `network_provisioning`, using security version 1 and a generated proof-of-possession code.
 
-### First connection
+#### First connection
 
 1. Upload the application and open the monitor.
 2. On an unprovisioned board, find the logged device name beginning `PROV_PLANT_`.
@@ -644,7 +481,7 @@ BLE configures Wi-Fi; it does not deliver Internet notifications. The ESP32 runs
 
 The current workflow uses the printed name/code, not a generated QR code. Provisioning credential failure allows another setup attempt.
 
-### Saved connections and recovery
+#### Saved connections and recovery
 
 NVS retains credentials after restart. The provisioned path starts station mode without onboarding. Wi-Fi event handlers and task notifications drive retries at 1, 2, 4, 8, 16, then up to 30-second delays. Temporary disconnects do not require restarting the board.
 
@@ -655,7 +492,7 @@ SNTP uses `pool.ntp.org`; synchronization sets the time-ready flag. All sender f
 **Changing Wi-Fi credentials:** no user-facing reset/reprovision command is implemented. Rebooting does not erase saved credentials. A controlled reset procedure still needs implementation/verification; full flash erase is not a normal demonstration step.
 
 <a id="integrations"></a>
-## <img src="docs/assets/readme/icons/Send.svg" width="24" height="24" alt=""> Service setup
+### Service setup
 
 | Service | Role | Credentials | Firmware acceptance check |
 |---|---|---|---|
@@ -724,7 +561,7 @@ Controlled 503/429 injections tested attempt limits and delays, not real header 
 </details>
 
 <a id="security"></a>
-## <img src="docs/assets/readme/icons/ShieldCheck.svg" width="24" height="24" alt=""> Security and error handling
+### Security and error handling
 
 All senders attach ESP-IDF's root certificate bundle. Date checking is enabled and sends require synchronized time. Full-bundle/cross-signed support was enabled without disabling certificate verification.
 
@@ -741,12 +578,17 @@ All senders attach ESP-IDF's root certificate bundle. Date checking is enabled a
 
 The BLE proof-of-possession code is printed for local setup and remains private. Exclude it, tokens, passwords, full credential URLs, and private recipient identifiers from public evidence. Compiled firmware contains configured secrets and is not a sanitized release artifact. Git ignore rules do not remove secrets already committed.
 
-<a id="verification"></a>
-## <img src="docs/assets/readme/icons/ClipboardCheck.svg" width="24" height="24" alt=""> Verification and acceptance evidence
+<a id="building-the-project"></a>
+## Building the Project
 
-These records distinguish hardware observations, controlled fault injection, and pending checks. API acceptance and visible recipient delivery are separate evidence.
+```powershell
+pio run
+pio device list
+pio run -t upload
+pio device monitor
+```
 
-### T1–T8 from the brief
+If automatic port detection fails, substitute your board's port:
 
 | Case | Required behavior | Evidence and current result | Status |
 |---|---|---|---|
