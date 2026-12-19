@@ -590,18 +590,15 @@ pio device monitor
 
 If automatic port detection fails, substitute your board's port:
 
-| Case | Required behavior | Evidence and current result | Status |
-|---|---|---|---|
-| T1 Startup/sensing | Periodic sensors, units, timestamps | [Timestamped delivery](docs/results/slack-delivery-test.md); DHT intermittently times out | Observed with limits |
-| T2 Calibration/states | Controlled dry/wet soil conditions | [Potentiometer conversion and three states](docs/progress.md) | Adapted; soil calibration absent |
-| T3 Invalid readings | Flag missing, implausible, invalid, stale inputs | [DHT disconnect](docs/results/dht11-disconnection-test.md), [numeric checks](docs/results/sensor-validation-test.md), [stale injection](docs/results/stale-sample-test.md) | Partial; numeric rejection injection pending |
-| T4 Policy | Real confirmed alert and cooldown suppression | [DRY → NORMAL → DRY](docs/results/notification-cooldown-test.md); six tests passed with screenshot evidence | Observed; queue-based cooldown limits apply |
-| T5 Wi-Fi loss | Detect loss, keep monitoring, reconnect | [Device-originated disconnect](docs/results/wifi-reconnection-test.md), about 4.83-second recovery | Partial; router outage/precise sensing continuity unproven |
-| T6 Service errors | Log rejection and bound retries | [Slack 503/429 injection](docs/results/slack-retry-test.md) | Partial; other channels and parser cases pending |
-| T7 Four channels | Matching real recipient outputs | [Same-event screenshots and serial results](docs/results/four-channel-delivery-test.md): NORMAL, 45%, 30 C, 72% RH, 05:23:26 UTC | Passed for earlier checkpoint; new layout receipt pending |
-| T8 Restart/recovery | Restart without hanging or disclosure | Saved Wi-Fi reused; [development observations](docs/progress.md) | Observed; endurance/repeated-cycle testing pending |
+```powershell
+pio run -t upload --upload-port COM10
+pio device monitor --port COM10 --baud 115200
+```
 
-### Unit tests
+PlatformIO's Build checkmark compiles; Upload writes the board. Exit the monitor with **Ctrl+C** if it holds the port. Compilation, boot, sensor operation, and recipient delivery are separate checks.
+
+<a id="unit-testing"></a>
+## Unit Testing
 
 ```powershell
 pio test -f test_monitoring
@@ -635,7 +632,20 @@ python scripts/test_notification_format.py
 
 This uses an installed GCC-compatible compiler and managed cJSON source. It never reads the private header, uploads firmware, or contacts a service. Pass `--cc "C:/path/to/gcc.exe"` if needed. Seventeen formatting cases passed under the default host timezone and explicit `UTC0`/`PST8PDT` settings. On Windows, three simulated full Gmail sessions verified parsed MIME alternatives, the inline PNG, 76-character Base64 limits, captured/fallback fields, and one DATA terminator; a failed-write case verified connection cleanup. These are host checks, separate from the six ESP32 monitoring tests and real recipient evidence.
 
-### Compiler and static analysis
+### Unit-test terminal screenshots
+
+<a href="docs/results/monitoring-six-tests.png"><img src="docs/results/monitoring-six-tests.png" alt="Original VS Code terminal screenshot showing six passing ESP32 monitoring tests" width="100%"></a>
+
+Figure: original on-board Unity run. All six named monitoring tests passed. This is the saved hardware screenshot; the board was not flashed again for this documentation update.
+
+<a href="docs/results/host-unit-tests-terminal.png"><img src="docs/results/host-unit-tests-terminal.png" alt="Actual Windows terminal showing seventeen passing formatter cases and successful SMTP, timezone, and MIME checks" width="100%"></a>
+
+Figure: Windows terminal captured directly after running the offline suite on 19 December 2026. [Full terminal output](docs/results/host-unit-tests-terminal-output.txt).
+
+The supplied room-monitor activity requires thirteen tests across temperature alarms, display navigation, and ACTIVE/INACTIVE transitions. The existing suites test plant-monitor behavior and notification formatting; their case counts do not establish coverage of those requirements.
+
+<a id="static-code-analysis"></a>
+## Static Code Analysis
 
 ```powershell
 pio run -t clean
@@ -647,6 +657,28 @@ pio check --skip-packages
 The clean build succeeded and warning search returned no matches. Cppcheck passed with **0 high, 0 medium, 2 low** after a shadowed timestamp was removed. The remaining `unusedFunction` reports are `app_main` (ESP-IDF entry point) and `app_tasks_start` (called from `src/main.c`). Reported scope is `src`, not verified custom-component coverage. A fresh review verified Cppcheck **2.11**; see the [analysis record](docs/results/static-analysis.md) and [captured output](docs/results/static-analysis-output.txt).
 
 [Compiler record](docs/results/compiler-build-check.md) · [Analysis record](docs/results/static-analysis.md). `build-check.log` was kept local; the repository does not contain every raw capture.
+
+<a href="docs/results/static-analysis-terminal.png"><img src="docs/results/static-analysis-terminal.png" alt="Actual Windows terminal showing Cppcheck passed with zero high, zero medium, and two low findings" width="100%"></a>
+
+Figure: direct Windows terminal screenshot from 19 December 2026. Both low findings and the complete summary are visible. [Full terminal output](docs/results/static-analysis-terminal-output.txt).
+
+<a id="verification"></a>
+## Functional Verification
+
+The linked records show hardware observations and fault experiments, with untested paths identified. A successful API response confirms service acceptance; recipient screenshots establish visible delivery.
+
+### T1–T8 from the earlier plant-monitor brief
+
+| Case | Required behavior | Evidence and current result | Status |
+|---|---|---|---|
+| T1 Startup/sensing | Periodic sensors, units, timestamps | [Timestamped delivery](docs/results/slack-delivery-test.md); DHT intermittently times out | Observed with limits |
+| T2 Calibration/states | Controlled dry/wet soil conditions | [Potentiometer conversion and three states](docs/progress.md) | Adapted; soil calibration absent |
+| T3 Invalid readings | Flag missing, implausible, invalid, stale inputs | [DHT disconnect](docs/results/dht11-disconnection-test.md), [numeric checks](docs/results/sensor-validation-test.md), [stale injection](docs/results/stale-sample-test.md) | Partial; numeric rejection injection pending |
+| T4 Policy | Real confirmed alert and cooldown suppression | [DRY → NORMAL → DRY](docs/results/notification-cooldown-test.md); six tests passed with screenshot evidence | Observed; queue-based cooldown limits apply |
+| T5 Wi-Fi loss | Detect loss, keep monitoring, reconnect | [Device-originated disconnect](docs/results/wifi-reconnection-test.md), about 4.83-second recovery | Partial; router outage/precise sensing continuity unproven |
+| T6 Service errors | Log rejection and bound retries | [Slack 503/429 injection](docs/results/slack-retry-test.md) | Partial; other channels and parser cases pending |
+| T7 Four channels | Matching real recipient outputs | [Same-event screenshots and serial results](docs/results/four-channel-delivery-test.md): NORMAL, 45%, 30 C, 72% RH, 05:23:26 UTC | Passed for earlier checkpoint; new layout receipt pending |
+| T8 Restart/recovery | Restart without hanging or disclosure | Saved Wi-Fi reused; [development observations](docs/progress.md) | Observed; endurance/repeated-cycle testing pending |
 
 ### Fault experiments and cleanup
 
@@ -664,7 +696,7 @@ The clean build succeeded and warning search returned no matches. Cppcheck passe
 Temporary disconnect, retry-injection, and timestamp test code was removed after each experiment. Cleanup runs are recorded; these are not normal-operation triggers.
 
 <a id="gallery"></a>
-## <img src="docs/assets/readme/icons/ScanLine.svg" width="24" height="24" alt=""> Recipient delivery gallery
+### Recipient delivery gallery
 
 These screenshots show the earlier UTC/plain-text presentation. Real receipt of the new PhST/native layouts remains pending.
 
@@ -693,7 +725,7 @@ These four screenshots show the same Plant-01 event measured at **2026-10-26 05:
   </tr>
 </table>
 
-### Reproduce the demonstration
+#### Reproduce the demonstration
 
 1. Wire the hardware, complete private configuration, and upload production firmware.
 2. Provision Wi-Fi if needed; wait for IP acquisition and clock synchronization.
@@ -708,101 +740,29 @@ About 15 seconds at a stable setting normally provides three samples regardless 
 
 **Technical report:** [read the PDF](docs/technical-report.pdf) or [edit the Markdown](docs/technical-report.md). The report includes all three authors, B186, captioned figures/tables, methods, results, and stated limitations. A short narrated video or instructor-directed live demonstration remains to be completed.
 
-<a id="lab-requirements"></a>
-## <img src="docs/assets/readme/icons/ClipboardCheck.svg" width="24" height="24" alt=""> Laboratory requirements and deliverables
+<a id="engineering-decisions"></a>
+## Engineering Decisions
 
-Assignment source: **BCA152 Project No. 1: Smart Plant Monitoring System Using ESP32, FreeRTOS, and Internet Communication Services**, prepared by Asst. Prof. Paul Rodolf P. Castor, September 2026. This matrix covers its six tasks; it is a progress record, not a predicted grade.
+### Scope against the supplied room-monitor PDF
 
-| Requirement | Implementation / evidence | Gap or adaptation |
-|---|---|---|
-| System design and notification policy | [Overview](#overview), [policy](#policy), Git history | Generic reason labels; no periodic summaries |
-| Block, wiring, task, and data-flow diagrams | [Wiring](#wiring), [architecture](#architecture) | Assembly photo and four diagram types included in the PDF |
-| Board-specific GPIO map | GPIO1 ADC1 CH0; GPIO2 DHT11; 3V3/GND table | Board marking visible in assembly photo; not all pin labels are readable |
-| Capacitive sensor and DHT22 | Potentiometer and DHT11 | Instructor-approved adaptation reported |
-| Soil calibration and credible units | Raw ranges, simulated mapping, Celsius and % RH | Dry/wet soil endpoints absent |
-| ESP-IDF, no Arduino, modular C | `framework = espidf`, CMake, custom components | No Arduino code used |
-| Acquisition, processing, communication tasks | Active FreeRTOS tasks and two queues | Stack margin/overflow experiments pending |
-| Queue plus another signaling mechanism | Event group and task notifications | Ownership and priorities described above |
-| Connectivity recovery | Event-driven backoff and disconnect test | Router/prolonged outage coverage incomplete |
-| Four Internet channels | Gmail/Telegram; Discord/Slack replacing WhatsApp/X | Substitution must remain visible to reviewer |
-| Real matching delivery evidence | [Four screenshots and serial evidence for one event](docs/results/four-channel-delivery-test.md) | Verified for the adapted channel set |
-| TLS, secrets, timeouts, rate limits | Certificate bundle/date checks; private config; Slack retries | Other-channel handling incomplete; at-rest secrets not hardened |
-| Missing/implausible/invalid/stale data | Driver results, finite/RH/raw checks, monotonic age guard | Numeric injection and physical-fault coverage incomplete |
-| Unit tests: conversion, classification, persistence, formatting | Six monitoring cases plus offline layout/MIME checks | Raw conversion tests absent; formatting covered offline; no separate hysteresis bands |
-| Integration/reliability/static analysis | Linked experiments, compiler review, Cppcheck | Cppcheck 2.11 recorded; component coverage, endurance, stack/overflow work pending |
-| Reproducible source and safe config | Build guide, manifests, lock file, private/example split | Platform unpinned; clean-clone build not verified in this documentation task |
-| Technical report PDF | [Rendered report](docs/technical-report.pdf), [editable source](docs/technical-report.md), and [rebuild instructions](docs/report-source/README.md) | Prepared and reviewed by the builder; final team/submission review and demonstration remain |
-| Demonstration | Reproduction sequence above | Video/live demonstration and final materials pending |
+The README follows the section order requested for this plant-monitor project. The supplied PDF describes a different room-monitor implementation; the comparison below identifies its remaining requirements.
 
-The original PDF assesses its channels independently. Discord is not labeled WhatsApp, nor Slack labeled X. The builder's reported permission for substitutions should accompany the submission explanation.
+| PDF requirement | Current repository status |
+|---|---|
+| ESP-IDF, modular firmware, explicit priorities, periodic sampling, queue, event signaling | Implemented for the plant monitor |
+| At least five meaningful application tasks | Four worker tasks: sensor, monitoring, notifications, and reconnect; not the required room-monitor task set |
+| Meaningful application mutex | Not implemented |
+| DHT22, LDR, PIR, encoder, OLED, buzzer in Wokwi | Not implemented; physical DHT11/potentiometer prototype instead |
+| ACTIVE/INACTIVE state and temperature alarm at 18/30 C | Not implemented; DRY/NORMAL/WET moisture states instead |
+| Thirteen unit tests for alarm, navigation, and activity state | Not covered by the six monitoring cases or seventeen formatter cases |
+| FT-01 through FT-10 and three scheduling/mutex fault experiments | Not recorded; existing plant-monitor tests exercise different behavior |
+| Circuit, system, task, state, and finished-system visuals | Physical circuit, system/task diagrams, moisture-state diagram, and recipient captures included; Wokwi evidence missing |
+| Separate report at `docs/laboratory-report.pdf` | Plant-monitor report is at `docs/technical-report.pdf`; no room-monitor report at the requested path |
+| Hackster.io article | No publication link recorded |
 
-<a id="repository-map"></a>
-## <img src="docs/assets/readme/icons/FolderTree.svg" width="24" height="24" alt=""> Repository map
+The earlier permission reported for plant-monitor hardware/channel substitutions does not establish permission to replace this room-monitor assignment. README restructuring alone cannot close these implementation and assessment gaps.
 
-Start with the [code guide](docs/code-guide.md) for a file-by-file explanation, ownership rules, error paths, and serial-log meanings. The same connections are summarized in Appendix C of the [technical report](docs/technical-report.pdf).
-
-| Read in this order | What it does | Where its output goes |
-|---|---|---|
-| `src/main.c` | Starts tasks and connectivity | `app_tasks_start()` and `connectivity_start()` |
-| `components/sensors/include/sensors.h` | Defines the sample shared by tasks | Acquisition, monitoring, notification snapshots |
-| `components/sensors/sensors.c` | Reads GPIO1 ADC and GPIO2 DHT11; validates measurements | `sensor_task` puts samples in `reading_queue` |
-| `components/monitoring/monitoring.c` | Converts, classifies, confirms, checks per-state cooldown | `monitoring_task` queues eligible transition snapshots |
-| `src/app_tasks.c` | Owns application queues/tasks and a shared event snapshot | `notification_task` calls four senders sequentially |
-| `components/connectivity/connectivity.c` | BLE provisioning, Wi-Fi recovery, SNTP, readiness flags | Acquisition timestamps and sender readiness queries |
-| `components/notifications/notification_format.c` | Shared native layouts, PhST conversion, email HTML and fallbacks | Used by all four senders; tested without networking |
-| `components/notifications/*.c` | Slack/Discord/Telegram HTTPS and Gmail SMTP | External services, then recipient applications |
-| `test/test_monitoring/test_main.c` | Six monitoring logic tests | Unity results; test firmware replaces the application |
-
-Headers declare interfaces; CMake compiles sources and exposes required components; `idf_component.yml` files declare managed packages. The [build-file guide](docs/code-guide.md#build-and-configuration-files) explains why all three are needed.
-
-Documentation entry points: [guide](docs/README.md), [code guide](docs/code-guide.md), [grading coverage](docs/rubric-checklist.md), [test/access plan](docs/test-plan.md), and [results index](docs/results/README.md).
-
-
-```text
-.
-├── README.md
-├── platformio.ini
-├── CMakeLists.txt
-├── partitions.csv
-├── sdkconfig.esp32-s3-devkitc-1
-├── dependencies.lock
-├── src/
-│   ├── main.c                       # Startup only
-│   ├── app_tasks.c                  # Tasks, queues, captured event data
-│   ├── app_tasks.h
-│   ├── CMakeLists.txt
-│   └── idf_component.yml            # DHT dependency
-├── components/
-│   ├── sensors/                     # Acquisition and checks
-│   ├── monitoring/                  # Conversion, states, cooldown
-│   ├── connectivity/                # BLE, Wi-Fi, SNTP
-│   └── notifications/
-│       ├── notifications.c          # Slack and bounded retry policy
-│       ├── discord.c
-│       ├── telegram.c
-│       ├── notification_format.c/.h  # Layouts, PhST, fallbacks
-│       ├── assets/                  # Inline email mark and notice
-│       ├── gmail.c
-│       ├── config.example.h         # Placeholders, tracked
-│       ├── config.local.h           # Private, ignored; create locally
-│       ├── include/notifications.h
-│       ├── CMakeLists.txt
-│       └── idf_component.yml
-├── scripts/                         # CMake refresh and offline format-test runner
-├── tests/host/                      # Offline formatting/SMTP checks
-├── test/test_monitoring/test_main.c
-└── docs/
-    ├── progress.md
-    ├── results/                     # Test records and screenshots
-    └── assets/readme/               # Header, logos, icons, wiring
-```
-
-Custom components expose APIs through their own `include/` directories and declare dependencies in CMake. Root `include/`, `lib/`, and `test/README` are PlatformIO scaffolding. `.pio/` and `managed_components/` are generated/downloaded content and are ignored.
-
-The refresh script compares component CMake/manifest modification times against `build.ninja`, then touches root CMake to trigger reconfiguration. It addressed stale source lists encountered when adding sender files. Explicit `SRCS` entries are still required; future untested build changes can still need a clean rebuild.
-
-<a id="troubleshooting"></a>
-## <img src="docs/assets/readme/icons/Wrench.svg" width="24" height="24" alt=""> Troubleshooting and development findings
+### Plant-monitor decisions and debugging
 
 <details>
 <summary><strong>Build passed, but old behavior remains on the board</strong></summary>
@@ -830,7 +790,7 @@ pio run -t clean
 pio run
 ```
 
-The refresh pre-script addresses the component-configuration case observed. Do not install an unrelated library for a missing project source.
+The refresh pre-script handles the stale component configuration encountered during development. Do not install an unrelated library for a missing project source.
 
 </details>
 
@@ -882,19 +842,10 @@ One run logged advertising error `rc = 30` during cleanup after acceptance/IP ac
 
 </details>
 
-<a id="limitations"></a>
-## <img src="docs/assets/readme/icons/CircleAlert.svg" width="24" height="24" alt=""> Known limits and next work
+<a id="lab-requirements"></a>
+### Earlier plant-monitor requirements and deliverables
 
-| Area | Remaining work |
-|---|---|
-| Physical measurements | Soil calibration, DHT accuracy comparison/timing investigation, verified PSRAM use |
-| Message completeness | Timestamp in DHT-failure branch, distinct reasons, formatting tests |
-| Delivery | Durable queue/replay, per-service tracking, guaranteed eventual delivery; cooldown currently starts at enqueue |
-| Freshness | Event age before each sender; queue waiting can produce old messages |
-| Connectivity | Reprovision trigger, prolonged outage and endurance tests |
-| API resilience | Other-channel retry/rate/error handling; Slack parser/failure coverage |
-| Verification | Raw conversion, live new-layout receipt, numeric injection, stack margins, queue pressure, sequence gap, certificate rejection, custom-component analysis |
-| Submission | Author review of the completed report and video/live demo |
+Earlier plant-monitor assignment source: **BCA152 Project No. 1: Smart Plant Monitoring System Using ESP32, FreeRTOS, and Internet Communication Services**, prepared by Asst. Prof. Paul Rodolf P. Castor, September 2026. This matrix covers its six tasks; it is a progress record, not a predicted grade.
 
 These items remain visible so a reviewer can separate implementation from proof. Changes need their own reviewed milestones and repeat-test evidence.
 
