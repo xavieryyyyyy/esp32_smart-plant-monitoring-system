@@ -20,14 +20,14 @@ Yestin John Paraguya · Kenneth Restauro · Regine Bermudo
 [Project Overview](#overview) · [Features](#features) · [Learning Objectives](#learning-objectives) · [System Architecture](#architecture) · [FreeRTOS Architecture](#freertos-architecture) · [Hardware / Simulated Components](#hardware) · [Pin Configuration](#wiring) · [Task Design](#task-design) · [Inter-Task Communication](#inter-task-communication) · [State Machine](#state-machine) · [Repository Structure](#repository-map) · [Getting Started](#setup) · [Building the Project](#building-the-project) · [Unit Testing](#unit-testing) · [Static Code Analysis](#static-code-analysis) · [Functional Verification](#verification) · [Engineering Decisions](#engineering-decisions) · [Limitations](#limitations) · [Future Improvements](#future-improvements) · [References and Acknowledgments](#references)
 
 <a id="overview"></a>
-## Project Overview
+## <img src="docs/assets/readme/icons/BookOpen.svg" width="24" height="24" alt=""> Project Overview
 
 The potentiometer makes dry, normal, and wet input levels repeatable on the bench without a soil sensor. The DHT11 supplies independent environmental readings. The firmware uses C, ESP-IDF, and its integrated FreeRTOS implementation. There is no Arduino code, `setup()`, or `loop()`.
 
 The device sends directly to the four services. It has no application server, MQTT broker, cloud database, custom mobile app, or irrigation controller.
 
 <a id="features"></a>
-## Features
+## <img src="docs/assets/readme/icons/Activity.svg" width="24" height="24" alt=""> Features
 
 | Behavior | Current implementation |
 |---|---|
@@ -45,7 +45,7 @@ The device sends directly to the four services. It has no application server, MQ
 The repository includes an assembly photograph and a technical report in Markdown and PDF. The demonstration video and several fault-path tests remain unfinished. The [rubric checklist](docs/rubric-checklist.md) links the evidence and remaining work to the original grading categories.
 
 <a id="learning-objectives"></a>
-## Learning Objectives
+## <img src="docs/assets/readme/icons/Library.svg" width="24" height="24" alt=""> Learning Objectives
 
 The project covers the following skills:
 
@@ -59,7 +59,7 @@ The project covers the following skills:
 The supplied *Laboratory Activity No. 1: Real-Time Multisensor Room Monitoring System* also requires a mutex, Wokwi, display navigation, and an ACTIVE/INACTIVE state machine. Those are not implemented in this plant monitor. Using its README outline does not establish completion of those requirements.
 
 <a id="architecture"></a>
-## System Architecture
+## <img src="docs/assets/readme/icons/Workflow.svg" width="24" height="24" alt=""> System Architecture
 
 ### End-to-end flow
 
@@ -113,7 +113,7 @@ ADC and DHT results are checked independently. After a DHT timeout, a valid mois
 Figure: acquisition, validation, confirmation, cooldown, and dispatch in the order the firmware processes each sample.
 
 <a id="freertos-architecture"></a>
-## FreeRTOS Architecture
+## <img src="docs/assets/readme/icons/Cpu.svg" width="24" height="24" alt=""> FreeRTOS Architecture
 
 ### Task-communication diagram
 
@@ -152,7 +152,7 @@ The sensor task runs at priority 5 so sampling takes precedence over processing 
 `vTaskDelayUntil()` uses the previous scheduled wake time to set the next five-second period. A relative `vTaskDelay()` after each read would add the work's execution time to every interval and allow timing drift. A long overrun can still make a sample late; the delay API alone does not guarantee deadlines.
 
 <a id="hardware"></a>
-## Hardware / Simulated Components
+## <img src="docs/assets/readme/icons/Cpu.svg" width="24" height="24" alt=""> Hardware / Simulated Components
 
 | Item | Purpose | Details |
 |---|---|---|
@@ -184,7 +184,7 @@ The sensor task runs at priority 5 so sampling takes precedence over processing 
 PlatformIO may describe the base profile as N8 / 8 MB / no PSRAM; that description does not identify the physical module. Flash size is overridden in this project. PSRAM operation has not been verified.
 
 <a id="wiring"></a>
-## Pin Configuration
+## <img src="docs/assets/readme/icons/Cable.svg" width="24" height="24" alt=""> Pin Configuration
 
 Disconnect USB power before changing connections. Follow the actual GPIO labels rather than the position of a pin in a photograph of another board.
 
@@ -212,7 +212,7 @@ If knob direction is reversed, swap only the potentiometer's two outer supply co
 The photograph shows the ESP32-S3 N16R8, rotary potentiometer, and DHT11 used on the bench. Open it at full resolution for a closer view. Use the diagram and pin table when wiring, since some terminal labels are hidden in the photo.
 
 <a id="task-design"></a>
-## Task Design
+## <img src="docs/assets/readme/icons/ClipboardCheck.svg" width="24" height="24" alt=""> Task Design
 
 | Task | Responsibility | Trigger / period | Priority | Communication | Typical blocked condition |
 |---|---|---|---|---|---|
@@ -224,7 +224,7 @@ The photograph shows the ESP32-S3 N16R8, rotary potentiometer, and DHT11 used on
 Sensor, monitoring, and reconnect each receive a 4096-byte stack; notification delivery receives 8192 bytes. These are ESP-IDF byte allocations, not measured stack headroom. Sensing has precedence over monitoring and networking when those tasks are ready on the same CPU; response deadlines have not been measured. The tasks are not explicitly pinned to cores.
 
 <a id="inter-task-communication"></a>
-## Inter-Task Communication
+## <img src="docs/assets/readme/icons/Send.svg" width="24" height="24" alt=""> Inter-Task Communication
 
 The sensor task owns hardware access. Queue sends copy structures by value, so a later acquisition cannot overwrite a queued sample. Each sample carries sequence, monotonic acquisition time, optional UTC time, ADC/DHT results, and values. Notification events copy the sample and an eight-byte state string. Monitoring owns its state/cooldown object. Only the notification task calls senders; Slack's static retry state relies on this single-caller design.
 
@@ -245,7 +245,7 @@ Wi-Fi and provisioning callbacks wake the reconnect task, which handles delayed 
 Sensor hardware belongs to the sensor task, monitoring state belongs to the monitoring task, and external senders have one caller. Queues copy data and event-group APIs manage the readiness flags. There is no application-created FreeRTOS mutex in the current source. The supplied room-monitor lab explicitly requires a meaningful mutex and an explanation of its shared resource, competing tasks, and prevented failure. Single ownership does not satisfy that separate mutex requirement.
 
 <a id="state-machine"></a>
-## State Machine
+## <img src="docs/assets/readme/icons/GitBranch.svg" width="24" height="24" alt=""> State Machine
 
 The moisture state starts at `UNKNOWN`. Three matching valid readings confirm DRY, NORMAL, or WET. A new candidate resets the consecutive count; an ADC error, a missing sequence, or a stale sample breaks the streak.
 
@@ -336,7 +336,7 @@ Measurement Unix time is captured at acquisition start and kept unchanged. A cop
 Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. Those checks cover offline rendering. The [lab output gallery](#gallery) separately shows the redesigned event in all four recipient apps.
 
 <a id="repository-map"></a>
-## Repository Structure
+## <img src="docs/assets/readme/icons/FolderTree.svg" width="24" height="24" alt=""> Repository Structure
 
 Start with the [code guide](docs/code-guide.md) for a file-by-file explanation, ownership rules, error paths, and serial-log meanings. The same connections are summarized in Appendix C of the [technical report](docs/technical-report.pdf).
 
@@ -400,7 +400,7 @@ Custom components expose APIs through their own `include/` directories and decla
 The refresh script compares component CMake and manifest modification times with `build.ninja`, then touches root CMake to trigger reconfiguration. This resolved stale source lists encountered when adding sender files. Sources still need explicit `SRCS` entries, and later build changes may require a clean rebuild.
 
 <a id="setup"></a>
-## Getting Started
+## <img src="docs/assets/readme/icons/BookOpen.svg" width="24" height="24" alt=""> Getting Started
 
 ### 1. Open the project root
 
@@ -587,7 +587,7 @@ All senders attach ESP-IDF's root certificate bundle. Date checking is enabled a
 The serial monitor prints the private BLE proof-of-possession code during setup. Keep it, tokens, passwords, full credential URLs, and private recipient identifiers out of public evidence. Compiled firmware contains the configured secrets, so it should not be published as a sanitized release. Git ignore rules cannot remove secrets from existing commits.
 
 <a id="building-the-project"></a>
-## Building the Project
+## <img src="docs/assets/readme/icons/Terminal.svg" width="24" height="24" alt=""> Building the Project
 
 ```powershell
 pio run
@@ -606,7 +606,7 @@ pio device monitor --port COM10 --baud 115200
 PlatformIO's Build checkmark compiles; Upload writes the board. Exit the monitor with **Ctrl+C** if it holds the port. Compilation, boot, sensor operation, and recipient delivery are separate checks.
 
 <a id="unit-testing"></a>
-## Unit Testing
+## <img src="docs/assets/readme/icons/ClipboardCheck.svg" width="24" height="24" alt=""> Unit Testing
 
 ![VS Code terminal: six passing monitoring unit tests](docs/results/monitoring-six-tests.png)
 
@@ -653,7 +653,7 @@ Figure: Windows terminal captured directly after running the offline suite on 19
 The supplied room-monitor activity requires thirteen tests across temperature alarms, display navigation, and ACTIVE/INACTIVE transitions. The existing suites test plant-monitor behavior and notification formatting; their case counts do not establish coverage of those requirements.
 
 <a id="static-code-analysis"></a>
-## Static Code Analysis
+## <img src="docs/assets/readme/icons/ScanLine.svg" width="24" height="24" alt=""> Static Code Analysis
 
 ![Windows terminal: static analysis passed with two low findings](docs/results/static-analysis-terminal.png)
 
@@ -671,7 +671,7 @@ The clean build succeeded and warning search returned no matches. Cppcheck passe
 [Compiler record](docs/results/compiler-build-check.md) · [Analysis record](docs/results/static-analysis.md). `build-check.log` was kept local; the repository does not contain every raw capture.
 
 <a id="verification"></a>
-## Functional Verification
+## <img src="docs/assets/readme/icons/Camera.svg" width="24" height="24" alt=""> Functional Verification
 
 The linked records show hardware observations and fault experiments, with untested paths identified. A successful API response confirms service acceptance; recipient screenshots establish visible delivery.
 
@@ -800,7 +800,7 @@ Hold each setting for about 15 seconds to allow three samples regardless of when
 **Technical report:** [read the PDF](docs/technical-report.pdf) or [edit the Markdown](docs/technical-report.md). The report includes all three authors, B186, captioned figures/tables, methods, results, and stated limitations. A short narrated video or instructor-directed live demonstration remains to be completed.
 
 <a id="engineering-decisions"></a>
-## Engineering Decisions
+## <img src="docs/assets/readme/icons/Wrench.svg" width="24" height="24" alt=""> Engineering Decisions
 
 ### Scope against the supplied room-monitor PDF
 
@@ -955,7 +955,7 @@ The earlier plant-monitor brief assesses its channels independently. Discord is 
 [Development record](docs/progress.md) · [Complete Git history](https://github.com/xavieryyyyyy/esp32_smart-plant-monitoring-system/commits/main). Test files describe their original test-time firmware; older statements do not override current source.
 
 <a id="limitations"></a>
-## Limitations
+## <img src="docs/assets/readme/icons/CircleAlert.svg" width="24" height="24" alt=""> Limitations
 
 ### Simulation coverage
 
@@ -979,7 +979,7 @@ The scope comparison above lists the missing room-monitor requirements. Within t
 | Submission | Author review of the completed report and video/live demo |
 
 <a id="future-improvements"></a>
-## Future Improvements
+## <img src="docs/assets/readme/icons/GitBranch.svg" width="24" height="24" alt=""> Future Improvements
 
 - Confirm with the instructor whether this plant-monitor project is assessed against its original brief or the supplied room-monitor activity before planning further implementation.
 - For the plant monitor, add measured soil calibration, a Wi-Fi reprovisioning control, and delivery-age checks. Durable replay and per-service tracking would address lost or delayed events.
@@ -988,7 +988,7 @@ The scope comparison above lists the missing room-monitor requirements. Within t
 - If the room-monitor activity is required, implement and verify its sensors, user interface, task set, meaningful mutex, activity states, specified unit tests, Wokwi tests, fault experiments, report, and portfolio publication as separate work.
 
 <a id="references"></a>
-## References and Acknowledgments
+## <img src="docs/assets/readme/icons/Library.svg" width="24" height="24" alt=""> References and Acknowledgments
 
 | Component | Resolved version | Role | Source / license |
 |---|---|---|---|
