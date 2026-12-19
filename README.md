@@ -902,10 +902,6 @@ One run logged advertising error `rc = 30` during cleanup after acceptance/IP ac
 </details>
 
 <a id="lab-requirements"></a>
-### Earlier plant-monitor requirements and deliverables
-
-Earlier plant-monitor assignment source: **BCA152 Project No. 1: Smart Plant Monitoring System Using ESP32, FreeRTOS, and Internet Communication Services**, prepared by Asst. Prof. Paul Rodolf P. Castor, September 2026. This matrix covers its six tasks; it is a progress record, not a predicted grade.
-
 | Requirement | Implementation / evidence | Gap or adaptation |
 |---|---|---|
 | System design and notification policy | [Overview](#overview), [policy](#policy), Git history | Generic reason labels; no periodic summaries |
