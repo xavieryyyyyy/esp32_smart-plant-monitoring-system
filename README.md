@@ -61,6 +61,14 @@ The supplied *Laboratory Activity No. 1: Real-Time Multisensor Room Monitoring S
 <a id="architecture"></a>
 ## System Architecture
 
+### End-to-end flow
+
+1. **Start and connect.** `app_main()` starts the connectivity and application tasks. A phone can provision Wi-Fi over BLE on first setup. The ESP32-S3 stores the Wi-Fi credentials in NVS and uses them to reconnect. Once connected, SNTP supplies the clock used for measurement timestamps.
+2. **Acquire.** Every five seconds the Sensor task reads the potentiometer through the ADC and the DHT11 for air temperature and relative humidity. It timestamps the sample and copies it into the reading queue.
+3. **Decide.** The Monitoring task checks sample age and validity, converts the ADC value to a simulated moisture percentage, and classifies it as DRY, NORMAL, or WET. Three consecutive readings in the same class confirm a state. The initial confirmed state and later changes can enqueue an event, subject to the separate DRY and WET cooldowns.
+4. **Deliver.** The Notification task takes one captured event from the notification queue and sends its values to Slack and Discord via HTTPS webhooks, Telegram via its HTTPS Bot API, and Gmail via SMTP over TLS. Dispatch is sequential, and a failure in one service still lets the task attempt the next. Sensing continues in its own task during delivery.
+5. **Verify.** The serial log records state confirmation and service acceptance. The recipients display the event itself. The [four-channel output](#gallery) shows how the device ID, measurement time, and readings tie those records together.
+
 ### System block diagram
 
 ```mermaid
@@ -325,7 +333,7 @@ The [approved phone-layout preview](docs/assets/notifications/mobile-design-prev
 
 Measurement Unix time is captured at acquisition start and kept unchanged. A copy is converted to PhST for display without changing the process timezone or monotonic cooldown/freshness timers. Clock-not-synchronized and DHT-unavailable paths retain explicit labels and the `Measured` field. The old failed-DHT timestamp omission is fixed. The serial clock-synchronization log remains UTC.
 
-Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. These are offline checks; actual phone/web recipient rendering remains pending. The gallery below records the earlier UTC/plain-text checkpoint.
+Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. Those checks cover offline rendering. The [lab output gallery](#gallery) separately shows the redesigned event in all four recipient apps.
 
 <a id="repository-map"></a>
 ## Repository Structure
@@ -677,7 +685,7 @@ The linked records show hardware observations and fault experiments, with untest
 | T4 Policy | Real confirmed alert and cooldown suppression | [DRY → NORMAL → DRY](docs/results/notification-cooldown-test.md); six tests passed with screenshot evidence | Observed; queue-based cooldown limits apply |
 | T5 Wi-Fi loss | Detect loss, keep monitoring, reconnect | [Device-originated disconnect](docs/results/wifi-reconnection-test.md), about 4.83-second recovery | Partial; router outage/precise sensing continuity unproven |
 | T6 Service errors | Log rejection and bound retries | [Slack 503/429 injection](docs/results/slack-retry-test.md) | Partial; other channels and parser cases pending |
-| T7 Four channels | Matching real recipient outputs | [Same-event screenshots and serial results](docs/results/four-channel-delivery-test.md): NORMAL, 45%, 30 C, 72% RH, 05:23:26 UTC | Passed for earlier checkpoint; new layout receipt pending |
+| T7 Four channels | Matching real recipient outputs | [Same-event screenshots and serial results](docs/results/four-channel-delivery-test.md): NORMAL, 45%, 30 C, 72% RH, 05:23:26 UTC | Matching events visible in all four services for both layouts |
 | T8 Restart/recovery | Restart without hanging or disclosure | Saved Wi-Fi reused; [development observations](docs/progress.md) | Observed; endurance/repeated-cycle testing pending |
 
 ### Fault experiments and cleanup
@@ -696,36 +704,87 @@ The linked records show hardware observations and fault experiments, with untest
 Temporary disconnect, retry-injection, and timestamp test code was removed after each experiment. Cleanup runs are recorded; these are not normal-operation triggers.
 
 <a id="gallery"></a>
-### Recipient delivery gallery
+### Lab output: Gmail, Telegram, Slack, and Discord
 
-These screenshots show the earlier UTC/plain-text presentation. Real receipt of the new PhST/native layouts remains pending.
+### After: Redesigned notifications
 
-These four screenshots show the same Plant-01 event measured at **2026-10-26 05:23:26 UTC**: NORMAL, 45% simulated moisture, 30.0 C, and 72.0% RH. The [matching-event record](docs/results/four-channel-delivery-test.md) includes the serial results and screenshot comparison. Earlier DRY entries visible in Discord and Slack are separate events.
+The latest supplied recipient screenshots show the same **Plant-01** event measured on **November 19, 2026 at 6:18:50 PM PhST (UTC+08:00)**. All four show **WET**, **100% simulated moisture**, **26.0 °C**, and **62.0% relative humidity**, with the reason **Confirmed moisture state**.
 
-<table>
-  <tr>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-gmail.png"><img src="docs/assets/readme/evidence-gmail.png" alt="Gmail matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/gmail-delivery-test.md">SMTP and inbox test record</a>
-    </td>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-telegram.png"><img src="docs/assets/readme/evidence-telegram.png" alt="Telegram matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/telegram-delivery-test.md">HTTP and bot-chat test record</a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-discord.png"><img src="docs/assets/readme/evidence-discord.png" alt="Discord matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/discord-delivery-test.md">Webhook delivery test record</a>
-    </td>
-    <td width="50%" valign="top" align="left">
-      <a href="docs/results/final-slack.png"><img src="docs/assets/readme/evidence-slack.png" alt="Slack matching-event evidence; open for the full-resolution screenshot" width="100%"></a><br>
-      <a href="docs/results/slack-delivery-test.md">Timestamped Slack test record</a>
-    </td>
-  </tr>
-</table>
+#### Gmail
 
-#### Reproduce the demonstration
+![Gmail redesigned Plant-01 WET notification](docs/results/redesigned-gmail.png)
+
+HTML card with a WET badge and stacked readings.
+
+#### Telegram
+
+![Telegram redesigned Plant-01 WET notification](docs/results/redesigned-telegram.png)
+
+Formatted bot message with labeled readings and measurement time.
+
+#### Slack
+
+![Slack redesigned Plant-01 WET notification](docs/results/redesigned-slack.png)
+
+Channel message with grouped readings, timestamp, and reason.
+
+#### Discord
+
+![Discord redesigned Plant-01 WET notification](docs/results/redesigned-discord.png)
+
+Color-accented embed with vertically stacked fields.
+
+### Before and after
+
+The **before** screenshots show the October 26 NORMAL event (45% simulated moisture, 30.0 °C, 72.0% relative humidity) at 05:23:26 UTC. The **after** screenshots show the November 19 WET event in the redesigned layouts. The two runs illustrate how the presentation changed.
+
+<details>
+<summary><strong>Gmail</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Gmail before](docs/results/final-gmail.png)](docs/results/final-gmail.png) | [![Gmail after](docs/results/redesigned-gmail.png)](docs/results/redesigned-gmail.png) |
+
+HTML card with a WET badge and stacked readings.
+
+</details>
+
+<details>
+<summary><strong>Telegram</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Telegram before](docs/results/final-telegram.png)](docs/results/final-telegram.png) | [![Telegram after](docs/results/redesigned-telegram.png)](docs/results/redesigned-telegram.png) |
+
+Formatted bot message with labeled readings and measurement time.
+
+</details>
+
+<details>
+<summary><strong>Slack</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Slack before](docs/results/final-slack.png)](docs/results/final-slack.png) | [![Slack after](docs/results/redesigned-slack.png)](docs/results/redesigned-slack.png) |
+
+Channel message with grouped readings, timestamp, and reason.
+
+</details>
+
+<details>
+<summary><strong>Discord</strong></summary>
+
+| Before: October UTC layout | After: November PhST layout |
+| --- | --- |
+| [![Discord before](docs/results/final-discord.png)](docs/results/final-discord.png) | [![Discord after](docs/results/redesigned-discord.png)](docs/results/redesigned-discord.png) |
+
+Color-accented embed with vertically stacked fields.
+
+</details>
+
+The [October matching-event test record](docs/results/four-channel-delivery-test.md) preserves the earlier serial and recipient evidence. The November screenshots verify recipient visibility of the redesigned event.
+
+### Reproduce the demonstration
 
 1. Wire the hardware, complete private configuration, and upload production firmware.
 2. Provision Wi-Fi if needed; wait for IP acquisition and clock synchronization.
@@ -921,7 +980,7 @@ The scope comparison above lists the missing room-monitor requirements. Within t
 | Freshness | Event age before each sender; queue waiting can produce old messages |
 | Connectivity | Reprovision trigger, prolonged outage and endurance tests |
 | API resilience | Other-channel retry/rate/error handling; Slack parser/failure coverage |
-| Verification | Raw conversion, live new-layout receipt, numeric injection, stack margins, queue pressure, sequence gap, certificate rejection, custom-component analysis |
+| Verification | Raw conversion, numeric injection, stack margins, queue pressure, sequence gap, certificate rejection, custom-component analysis |
 | Submission | Author review of the completed report and video/live demo |
 
 <a id="future-improvements"></a>
@@ -930,7 +989,7 @@ The scope comparison above lists the missing room-monitor requirements. Within t
 - Confirm with the instructor whether this plant-monitor project is assessed against its original brief or the supplied room-monitor activity before planning further implementation.
 - For the plant monitor, add measured soil calibration, a Wi-Fi reprovisioning control, and delivery-age checks. Durable replay and per-service tracking would address lost or delayed events.
 - Extend verification to raw conversion, numeric fault injection, prolonged outages, queue pressure, stack margins, and custom-component static analysis.
-- Capture the current notification layouts in real phone and web clients, finish the short demonstration, and review the report with the team.
+- Extend the supplied recipient evidence to additional phone and web clients, finish the short demonstration, and review the report with the team.
 - If the room-monitor activity is required, implement and verify its sensors, user interface, task set, meaningful mutex, activity states, specified unit tests, Wokwi tests, fault experiments, report, and portfolio publication as separate work.
 
 <a id="references"></a>
