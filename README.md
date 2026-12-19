@@ -4,7 +4,7 @@
 
 # ESP32 Smart Plant Monitoring System
 
-An ESP32-S3 reads a potentiometer and a DHT11 every five seconds, confirms changes in simulated moisture, and sends condition updates through four Internet services. Separate FreeRTOS tasks handle sampling, state decisions, and delivery.
+This ESP32-S3 plant monitor reads a potentiometer and DHT11 every five seconds. It confirms changes in simulated moisture before sending updates to Gmail, Telegram, Discord, and Slack. Separate FreeRTOS tasks handle sampling, state decisions, and delivery.
 
 **BCA152 Microcontrollers · B186 · Project 1 · MSU–IIT**<br>
 Yestin John Paraguya · Kenneth Restauro · Regine Bermudo
@@ -42,12 +42,12 @@ The device sends directly to the four services. It has no application server, MQ
 | Time display | Captured UTC measurement shown in twelve-hour PhST (UTC+08:00) |
 | Quality checks | Six monitoring cases; offline layout/MIME checks; build and Cppcheck records |
 
-The repository includes the assembly photograph, editable technical report, and rendered PDF. The demonstration video is deferred, and several fault-path checks remain open. The [rubric checklist](docs/rubric-checklist.md) maps evidence and gaps to the original grading categories; unresolved checks remain listed there.
+The repository includes an assembly photograph and a technical report in Markdown and PDF. The demonstration video and several fault-path tests remain unfinished. The [rubric checklist](docs/rubric-checklist.md) links the evidence and remaining work to the original grading categories.
 
 <a id="learning-objectives"></a>
 ## Learning Objectives
 
-This project gives us practice in:
+The project covers the following skills:
 
 - Reading ADC and DHT measurements through ESP-IDF drivers, with errors kept separate from valid values.
 - Splitting acquisition, monitoring, and network delivery into tasks with explicit priorities and blocking waits.
@@ -56,18 +56,18 @@ This project gives us practice in:
 - Checking firmware through builds, unit tests, static analysis, and recorded hardware observations.
 - Documenting configuration, debugging decisions, and test limits so another developer can reproduce the work.
 
-The supplied *Laboratory Activity No. 1: Real-Time Multisensor Room Monitoring System* also requires a mutex, Wokwi, display navigation, and an ACTIVE/INACTIVE state machine. Those are not implemented in this plant monitor. Its README structure is used here; its room-monitor requirements are not treated as completed.
+The supplied *Laboratory Activity No. 1: Real-Time Multisensor Room Monitoring System* also requires a mutex, Wokwi, display navigation, and an ACTIVE/INACTIVE state machine. Those are not implemented in this plant monitor. Using its README outline does not establish completion of those requirements.
 
 <a id="architecture"></a>
 ## System Architecture
 
 ### End-to-end flow
 
-1. **Start and connect.** `app_main()` starts the connectivity and application tasks. A phone can provision Wi-Fi over BLE on first setup. The ESP32-S3 stores the Wi-Fi credentials in NVS and uses them to reconnect. Once connected, SNTP supplies the clock used for measurement timestamps.
-2. **Acquire.** Every five seconds the Sensor task reads the potentiometer through the ADC and the DHT11 for air temperature and relative humidity. It timestamps the sample and copies it into the reading queue.
-3. **Decide.** The Monitoring task checks sample age and validity, converts the ADC value to a simulated moisture percentage, and classifies it as DRY, NORMAL, or WET. Three consecutive readings in the same class confirm a state. The initial confirmed state and later changes can enqueue an event, subject to the separate DRY and WET cooldowns.
-4. **Deliver.** The Notification task takes one captured event from the notification queue and sends its values to Slack and Discord via HTTPS webhooks, Telegram via its HTTPS Bot API, and Gmail via SMTP over TLS. Dispatch is sequential, and a failure in one service still lets the task attempt the next. Sensing continues in its own task during delivery.
-5. **Verify.** The serial log records state confirmation and service acceptance. The recipients display the event itself. The [four-channel output](#gallery) shows how the device ID, measurement time, and readings tie those records together.
+1. `app_main()` starts the connectivity and application tasks. A phone can provision Wi-Fi over BLE on first setup. The ESP32-S3 stores the Wi-Fi credentials in NVS and uses them to reconnect. Once connected, SNTP supplies the clock used for measurement timestamps.
+2. Every five seconds the Sensor task reads the potentiometer through the ADC and the DHT11 for air temperature and relative humidity. It timestamps the sample and copies it into the reading queue.
+3. The Monitoring task checks sample age and validity, converts the ADC value to a simulated moisture percentage, and classifies it as DRY, NORMAL, or WET. Three consecutive readings in the same class confirm a state. The initial confirmed state and later changes can enqueue an event, subject to the separate DRY and WET cooldowns.
+4. The Notification task takes one captured event from the notification queue and sends its values to Slack and Discord via HTTPS webhooks, Telegram via its HTTPS Bot API, and Gmail via SMTP over TLS. Dispatch is sequential, and a failure in one service still lets the task attempt the next. Sensing continues in its own task during delivery.
+5. The serial log records state confirmation and service acceptance. The recipients display the event itself. The [four-channel output](#gallery) shows how the device ID, measurement time, and readings tie those records together.
 
 ### System block diagram
 
@@ -108,7 +108,7 @@ flowchart TD
     FORMAT --> SEND[Attempt each external service]
 ```
 
-DHT health is independent from ADC validity. A DHT timeout does not invalidate a valid moisture observation; its notification reports temperature/humidity as unavailable. A stale sample is discarded before either sensor is processed.
+ADC and DHT results are checked independently. After a DHT timeout, a valid moisture reading can still produce an event with temperature and humidity marked unavailable. Stale samples are discarded before either result is processed.
 
 Figure: acquisition, validation, confirmation, cooldown, and dispatch in the order the firmware processes each sample.
 
@@ -139,7 +139,7 @@ Figure: samples and confirmed events pass through separate queues. Connectivity 
 
 ### Scheduling and task states
 
-The sensor task has priority 5, monitoring has priority 4, and notification delivery and Wi-Fi reconnection have priority 3. Sampling takes precedence over processing and network work. Monitoring needs to drain samples promptly; delivery can tolerate more delay. These choices have not been validated as hard real-time deadlines.
+The sensor task runs at priority 5 so sampling takes precedence over processing and network work. Monitoring runs at priority 4 to drain the reading queue promptly. Delivery and reconnection run at priority 3 because they can tolerate more delay. Response deadlines have not been measured.
 
 | State | Meaning in this firmware |
 |---|---|
@@ -209,7 +209,7 @@ If knob direction is reversed, swap only the potentiometer's two outer supply co
   <a href="docs/images/hardware-setup.jpg"><img src="docs/images/hardware-setup.jpg" alt="Actual breadboard prototype with the ESP32-S3 N16R8 at left, rotary potentiometer below, and blue DHT11 module at right" width="100%"></a>
 </p>
 
-The actual bench assembly uses the ESP32-S3 N16R8, a rotary potentiometer, and the DHT11 module. Open the photo for full resolution. Refer to the electrical diagram and pin table for individual connections; some terminal labels are obscured in the photograph.
+The photograph shows the ESP32-S3 N16R8, rotary potentiometer, and DHT11 used on the bench. Open it at full resolution for a closer view. Use the diagram and pin table when wiring, since some terminal labels are hidden in the photo.
 
 <a id="task-design"></a>
 ## Task Design
@@ -228,7 +228,7 @@ Sensor, monitoring, and reconnect each receive a 4096-byte stack; notification d
 
 The sensor task owns hardware access. Queue sends copy structures by value, so a later acquisition cannot overwrite a queued sample. Each sample carries sequence, monotonic acquisition time, optional UTC time, ADC/DHT results, and values. Notification events copy the sample and an eight-byte state string. Monitoring owns its state/cooldown object. Only the notification task calls senders; Slack's static retry state relies on this single-caller design.
 
-Both queues use nonblocking sends: a full queue logs a warning and drops the new item. A later sequence gap resets confirmation. Dropped notification transitions are not automatically replayed.
+Neither queue send waits for space. If a queue is full, the firmware logs a warning and drops the new item. A gap in the sample sequence resets confirmation. Dropped notification transitions are not replayed.
 
 ### Connectivity event flags
 
@@ -238,7 +238,7 @@ Both queues use nonblocking sends: a full queue logs a warning and drops the new
 | `PROVISIONING_BIT` / `BIT1` | Setup path/provisioning start sets it; provisioning end clears it | Reconnect task pauses its attempts while setup is active |
 | `TIME_READY_BIT` / `BIT2` | SNTP synchronization callback sets it; a Wi-Fi drop does not clear it | Acquisition time-valid check and sender readiness queries |
 
-Wi-Fi and provisioning callbacks notify the reconnect task to perform delayed work outside the callbacks. These notifications request connection work; they do not carry sensor readings.
+Wi-Fi and provisioning callbacks wake the reconnect task, which handles delayed connection attempts outside the callbacks. The notifications carry no sensor readings.
 
 ### Shared resources and the mutex requirement
 
@@ -282,18 +282,18 @@ The ADC uses 12-bit readings and 12 dB attenuation. Integer division truncates t
 | 30–70%, inclusive | NORMAL | Middle input; recovery state |
 | Above 70% | WET | High input |
 
-Stationary raw ranges of 3345–3355 and 1814–1819 were observed at two positions. No smoothing was added. Thresholds were selected for bench demonstration, not a particular plant. A future real-sensor calibration must measure dry/wet soil endpoints, establish response direction, derive an index, and repeat threshold/fault tests. Those soil measurements have not been performed.
+With the knob held at two positions, raw readings ranged from 3345 to 3355 and from 1814 to 1819. The firmware does not smooth these readings. The thresholds suit a bench demonstration and have not been matched to a plant. A real soil sensor would need measured dry and wet endpoints, a confirmed response direction, and an index derived from those measurements, followed by threshold and fault tests. That soil calibration has not been performed.
 
 #### Validation
 
-- ADC errors preserve the driver result; successful values must lie within 0–4095.
-- DHT errors preserve the driver result; successful temperature/humidity must be finite, and humidity must lie within 0–100%.
+- ADC errors preserve the driver result; successful values must lie between 0 and 4095.
+- DHT errors preserve the driver result; successful temperature/humidity must be finite, and humidity must lie between 0% and 100%.
 - Caller outputs update only after success and validation.
 - Temperature finiteness is checked, but a DHT-specific physical temperature-range check is not implemented.
 - Monitoring rejects future acquisition timestamps or age above 10 seconds. Exactly 10 seconds is accepted by the comparison but not separately tested.
 - ADC errors, stale rejection, and sequence gaps break the confirmation streak.
 
-An in-range ADC value does not prove that the potentiometer is connected. Freshness is checked at monitoring, not again before each external delivery.
+A disconnected potentiometer can still produce an in-range ADC value. Monitoring checks sample age, but the senders do not check it again before delivery.
 
 #### Confirmation, initial report, and recovery
 
@@ -303,11 +303,11 @@ At a five-second period the first-to-third sample span is about ten seconds. The
 
 DRY and WET each have a 15-minute cooldown; NORMAL recovery remains eligible. The default is initialized in `monitoring_init()` as `15LL * 60LL * 1000000LL`. It is a field of `monitoring_t`, not a phone setting.
 
-Cooldown starts on successful **enqueue**, not completed recipient delivery, and resets on reboot. Holding a state does not produce periodic reminders. Suppressed transitions are not automatically retried when cooldown expires. Failed events are not stored durably or replayed on reconnect.
+Cooldown starts when an event enters the queue and resets on reboot, even if delivery failed. Holding the same state produces no periodic reminder. The firmware does not retry suppressed transitions when cooldown expires, store failed events durably, or replay them after reconnection.
 
 #### Message contents and layout
 
-The notification task passes one `notification_message_t` snapshot to all four senders. The shared [formatter](components/notifications/notification_format.c) chooses each service's native layout, keeping the same captured values. Example display values, not a new delivery observation:
+The notification task passes one `notification_message_t` snapshot to all four senders. The shared [formatter](components/notifications/notification_format.c) chooses each service's native layout, keeping the same captured values. The following example illustrates the message fields:
 
 ```text
 Plant-01
@@ -329,9 +329,9 @@ Moisture is simulated using a potentiometer.
 | Slack | Native header and full-width text sections; grouped readings wrap without a two-column field grid, with complete notification/screen-reader fallback text |
 | Discord | Native colored embed with six full-width fields, no blank spacer, qualification footer, and mentions disabled |
 
-The [approved phone-layout preview](docs/assets/notifications/mobile-design-preview.png) is illustrative; the [earlier design](docs/assets/notifications/design-preview.png) is retained for comparison. Inter is the preferred email font with Arial/system fallbacks; native chat fonts and exact spacing remain client-controlled. The firmware does not fetch remote fonts or images for the email mark.
+The [phone-layout preview](docs/assets/notifications/mobile-design-preview.png) illustrates the design; the [earlier design](docs/assets/notifications/design-preview.png) is available for comparison. Inter is the preferred email font with Arial/system fallbacks; native chat fonts and exact spacing remain client-controlled. The firmware does not fetch remote fonts or images for the email mark.
 
-Measurement Unix time is captured at acquisition start and kept unchanged. A copy is converted to PhST for display without changing the process timezone or monotonic cooldown/freshness timers. Clock-not-synchronized and DHT-unavailable paths retain explicit labels and the `Measured` field. The old failed-DHT timestamp omission is fixed. The serial clock-synchronization log remains UTC.
+Measurement Unix time is captured at acquisition start and kept unchanged. A copy is converted to PhST for display without changing the process timezone or monotonic cooldown/freshness timers. Clock-not-synchronized and DHT-unavailable paths retain explicit labels and the `Measured` field. The failed-DHT branch also includes the timestamp. The serial clock-synchronization log remains UTC.
 
 Plain/Telegram text has a 768-byte limit and HTML a 6144-byte limit. Formatting rejects invalid input and truncation. Initial, alert, and recovery messages still share the generic reason; no periodic summaries are added. See the [offline formatting and MIME test record](docs/results/notification-formatting-test.md). The [responsive follow-up](docs/results/responsive-notification-test.md) records 30 browser layouts from 320 to 1280 px, native payload checks, and a passing firmware build. Those checks cover offline rendering. The [lab output gallery](#gallery) separately shows the redesigned event in all four recipient apps.
 
@@ -397,14 +397,14 @@ Documentation entry points: [guide](docs/README.md), [code guide](docs/code-guid
 
 Custom components expose APIs through their own `include/` directories and declare dependencies in CMake. Root `include/`, `lib/`, and `test/README` are PlatformIO scaffolding. `.pio/` and `managed_components/` are generated/downloaded content and are ignored.
 
-The refresh script compares component CMake/manifest modification times against `build.ninja`, then touches root CMake to trigger reconfiguration. It addressed stale source lists encountered when adding sender files. Explicit `SRCS` entries are still required; future untested build changes can still need a clean rebuild.
+The refresh script compares component CMake and manifest modification times with `build.ninja`, then touches root CMake to trigger reconfiguration. This resolved stale source lists encountered when adding sender files. Sources still need explicit `SRCS` entries, and later build changes may require a clean rebuild.
 
 <a id="setup"></a>
 ## Getting Started
 
 ### 1. Open the project root
 
-Use VS Code with PlatformIO and Git. The first build may download the toolchain and managed components. Commands below are for a PowerShell/PlatformIO terminal.
+Use VS Code with PlatformIO and Git, and run the commands in a PowerShell or PlatformIO terminal. The first build may download the toolchain and managed components.
 
 ```powershell
 git clone https://github.com/xavieryyyyyy/esp32_smart-plant-monitoring-system.git
@@ -487,7 +487,7 @@ BLE configures Wi-Fi; it does not deliver Internet notifications. The ESP32 runs
 6. Confirm IP acquisition, credential acceptance, and setup completion. BLE provisioning ends and its configured cleanup releases Bluetooth memory.
 7. Wait for `TIME: Clock synchronized` before expecting service requests.
 
-The current workflow uses the printed name/code, not a generated QR code. Provisioning credential failure allows another setup attempt.
+Select the device using its printed name and setup code. The firmware does not generate a QR code. If the credentials fail, provisioning allows another attempt.
 
 #### Saved connections and recovery
 
@@ -509,7 +509,7 @@ SNTP uses `pool.ntp.org`; synchronization sets the time-ready flag. All sender f
 | <img src="docs/assets/readme/discord.svg" width="18" alt=""> Discord | Channel update | Webhook URL | HTTP `200` with `wait=true` |
 | <img src="docs/assets/readme/slack.svg" width="18" alt=""> Slack | Workspace update | Webhook URL | HTTP `200` |
 
-Requests originate on the ESP32; no paid relay is configured. Provider eligibility, limits, and future pricing remain provider-controlled; this guide does not promise unlimited free service. Only Slack has a retry loop. Failure in one sender is logged and later senders are still attempted.
+The ESP32 sends requests directly, with no paid relay configured. Account eligibility, usage limits, and pricing depend on each provider. Only Slack has a retry loop. If one sender fails, the firmware logs the error and attempts the remaining services.
 
 <details>
 <summary><strong>Gmail account setup and SMTP flow</strong></summary>
@@ -584,7 +584,7 @@ All senders attach ESP-IDF's root certificate bundle. Date checking is enabled a
 | Queue pressure | Fixed capacities and logged drops | No durable queue, replay, or overflow experiment |
 | Sensor errors | Independent result codes; failed DHT values not used | Finite implausible temperature and in-range wiring faults can pass |
 
-The BLE proof-of-possession code is printed for local setup and remains private. Exclude it, tokens, passwords, full credential URLs, and private recipient identifiers from public evidence. Compiled firmware contains configured secrets and is not a sanitized release artifact. Git ignore rules do not remove secrets already committed.
+The serial monitor prints the private BLE proof-of-possession code during setup. Keep it, tokens, passwords, full credential URLs, and private recipient identifiers out of public evidence. Compiled firmware contains the configured secrets, so it should not be published as a sanitized release. Git ignore rules cannot remove secrets from existing commits.
 
 <a id="building-the-project"></a>
 ## Building the Project
@@ -627,7 +627,7 @@ The current [Unity suite](test/test_monitoring/test_main.c) contains six cases:
 
 The expanded run passed all six tests in 123.671 seconds, including build and upload. The [updated test record](docs/results/monitoring-unit-tests.md) includes the [six-test screenshot](docs/results/monitoring-six-tests.png), the original three-test baseline, and observations after restoring the normal application. The older baseline predates cooldown implementation.
 
-Cooldown tests use synthetic time, not a 15-minute hardware wait. The six-case monitoring suite does not cover raw conversion, message formatting, numeric rejection, physical ADC error, sequence gaps, or overflow. Formatting now has a separate offline suite described below. Reset is exercised directly, not through a physical ADC fault.
+Cooldown tests pass synthetic timestamps to the logic; they do not wait 15 minutes on hardware. The six-case monitoring suite does not cover raw conversion, message formatting, numeric rejection, physical ADC error, sequence gaps, or overflow. Formatting now has a separate offline suite described below. Reset is exercised directly, not through a physical ADC fault.
 
 **Tests upload a test application. Restore production firmware afterward:**
 
@@ -736,7 +736,7 @@ Color-accented embed with vertically stacked fields.
 
 ### Before and after
 
-The **before** screenshots show the October 26 NORMAL event (45% simulated moisture, 30.0 °C, 72.0% relative humidity) at 05:23:26 UTC. The **after** screenshots show the November 19 WET event in the redesigned layouts. The two runs illustrate how the presentation changed.
+The **before** screenshots show the October 26 NORMAL event (45% simulated moisture, 30.0 °C, 72.0% relative humidity) at 05:23:26 UTC. The **after** screenshots show the November 19 WET event in the redesigned layouts. The readings differ between runs; the comparison shows the layout changes.
 
 <details>
 <summary><strong>Gmail</strong></summary>
@@ -782,20 +782,20 @@ Color-accented embed with vertically stacked fields.
 
 </details>
 
-The [October matching-event test record](docs/results/four-channel-delivery-test.md) preserves the earlier serial and recipient evidence. The November screenshots verify recipient visibility of the redesigned event.
+The [October matching-event test record](docs/results/four-channel-delivery-test.md) preserves the earlier serial and recipient evidence. The November screenshots show the redesigned event in the recipient apps.
 
 ### Reproduce the demonstration
 
 1. Wire the hardware, complete private configuration, and upload production firmware.
 2. Provision Wi-Fi if needed; wait for IP acquisition and clock synchronization.
 3. Hold below 30% for three samples to confirm DRY. Record the acquisition timestamp, service results, and actual received outputs.
-4. Move into 30–70%, hold for three samples, and confirm NORMAL/recovery delivery.
+4. Move into the 30% to 70% range, hold for three samples, and confirm NORMAL/recovery delivery.
 5. Move above 70%, hold, and confirm WET delivery.
 6. Return through NORMAL to DRY within 15 minutes of the first DRY, without rebooting. Verify the confirmed local state and suppressed repeated notification.
 7. Show that sampling continues during network operations.
 8. Capture one matching event across the four recipients and its serial log. The [recorded final event](docs/results/four-channel-delivery-test.md) demonstrates this step.
 
-About 15 seconds at a stable setting normally provides three samples regardless of sampling phase. Fast consecutive transitions can create a delivery backlog: events carry acquisition-time values, not the newest values at send time.
+Hold each setting for about 15 seconds to allow three samples regardless of when the next sample is due. Rapid transitions can fill the delivery queue. Each queued event keeps the values captured at acquisition, even if newer samples arrive before it is sent.
 
 **Technical report:** [read the PDF](docs/technical-report.pdf) or [edit the Markdown](docs/technical-report.md). The report includes all three authors, B186, captioned figures/tables, methods, results, and stated limitations. A short narrated video or instructor-directed live demonstration remains to be completed.
 
@@ -804,7 +804,7 @@ About 15 seconds at a stable setting normally provides three samples regardless 
 
 ### Scope against the supplied room-monitor PDF
 
-The README follows the section order requested for this plant-monitor project. The supplied PDF describes a different room-monitor implementation; the comparison below identifies its remaining requirements.
+The supplied PDF describes a room monitor. These requirements remain outside the current plant-monitor implementation:
 
 | PDF requirement | Current repository status |
 |---|---|
@@ -818,7 +818,7 @@ The README follows the section order requested for this plant-monitor project. T
 | Circuit, system, task, state, and finished-system visuals | Physical circuit, system/task diagrams, moisture-state diagram, and recipient captures included; Wokwi evidence missing |
 | Separate report at `docs/laboratory-report.pdf` | Plant-monitor report is at `docs/technical-report.pdf`; no room-monitor report at the requested path |
 
-The earlier permission reported for plant-monitor hardware/channel substitutions does not establish permission to replace this room-monitor assignment. README restructuring alone cannot close these implementation and assessment gaps.
+The earlier permission reported for plant-monitor hardware/channel substitutions does not establish permission to replace this room-monitor assignment. Changing the documentation does not implement the missing features or supply their test evidence.
 
 ### Plant-monitor decisions and debugging
 
@@ -834,7 +834,7 @@ Save, upload to the correct port, reopen the monitor, and inspect boot/app infor
 
 Check S/VCC/minus, supply, GPIO2, common ground, and connections. Extra startup delay and input pull-up alone did not resolve the initial timeout. Presetting GPIO2 high before direction/pull-up setup was followed by successful first reads.
 
-A direction-switching low pulse remains a hypothesis, not a scope-confirmed cause. Later runs still had intermittent timeouts, recovering on the next sample. The error is handled, not proven fixed. See [startup investigation](docs/progress.md), [disconnection evidence](docs/results/dht11-disconnection-test.md), and [regression](docs/results/sensor-validation-test.md).
+A brief low pulse during direction switching may explain the startup timeout, but this has not been checked with an oscilloscope. Later runs still showed intermittent timeouts followed by recovery on the next sample. The firmware handles the error; its cause remains unconfirmed. See [startup investigation](docs/progress.md), [disconnection evidence](docs/results/dht11-disconnection-test.md), and [regression](docs/results/sensor-validation-test.md).
 
 </details>
 
@@ -896,7 +896,7 @@ Reboot establishes an initial state again and clears cooldown. Similar messages 
 <details>
 <summary><strong>NimBLE advertising error at provisioning cleanup</strong></summary>
 
-One run logged advertising error `rc = 30` during cleanup after acceptance/IP acquisition. Saved-credential connection worked afterward. This teardown error was observed, not fully diagnosed or fixed.
+One run logged advertising error `rc = 30` during cleanup after acceptance/IP acquisition. Saved-credential connection worked afterward. The cause of this cleanup error remains undiagnosed, and no fix has been verified.
 
 </details>
 
@@ -999,7 +999,7 @@ The scope comparison above lists the missing room-monitor requirements. Within t
 | `espressif/json_generator` | 2.1.0 | Provisioning dependency | [Registry](https://components.espressif.com/components/espressif/json_generator/versions/2.1.0); retain bundled notices |
 | `espressif/cjson` | 1.7.19~2 | API JSON | [Registry](https://components.espressif.com/components/espressif/cjson); MIT |
 
-Manifests declare direct dependencies; the lock file records versions/hashes. The project has no project-wide source license. Third-party licenses apply to their respective dependencies and assets.
+Manifests declare direct dependencies, and the lock file records their versions and hashes. The project has no project-wide source license. Third-party licenses apply to their respective dependencies and assets.
 
 ### Official documentation
 
