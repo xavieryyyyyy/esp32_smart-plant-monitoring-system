@@ -608,6 +608,10 @@ PlatformIO's Build checkmark compiles; Upload writes the board. Exit the monitor
 <a id="unit-testing"></a>
 ## Unit Testing
 
+![VS Code terminal: six passing monitoring unit tests](docs/results/monitoring-six-tests.png)
+
+Figure: original on-board Unity run. All six named monitoring tests passed. This is the saved hardware screenshot; the board was not flashed again for this documentation update.
+
 ```powershell
 pio test -f test_monitoring
 ```
@@ -642,11 +646,7 @@ This uses an installed GCC-compatible compiler and managed cJSON source. It neve
 
 ### Unit-test terminal screenshots
 
-<a href="docs/results/monitoring-six-tests.png"><img src="docs/results/monitoring-six-tests.png" alt="Original VS Code terminal screenshot showing six passing ESP32 monitoring tests" width="100%"></a>
-
-Figure: original on-board Unity run. All six named monitoring tests passed. This is the saved hardware screenshot; the board was not flashed again for this documentation update.
-
-<a href="docs/results/host-unit-tests-terminal.png"><img src="docs/results/host-unit-tests-terminal.png" alt="Actual Windows terminal showing seventeen passing formatter cases and successful SMTP, timezone, and MIME checks" width="100%"></a>
+![Windows terminal: passing offline unit and transport tests](docs/results/host-unit-tests-terminal.png)
 
 Figure: Windows terminal captured directly after running the offline suite on 19 December 2026. [Full terminal output](docs/results/host-unit-tests-terminal-output.txt).
 
@@ -654,6 +654,10 @@ The supplied room-monitor activity requires thirteen tests across temperature al
 
 <a id="static-code-analysis"></a>
 ## Static Code Analysis
+
+![Windows terminal: static analysis passed with two low findings](docs/results/static-analysis-terminal.png)
+
+Figure: direct Windows terminal screenshot from 19 December 2026. Both low findings and the complete summary are visible. [Full terminal output](docs/results/static-analysis-terminal-output.txt).
 
 ```powershell
 pio run -t clean
@@ -665,10 +669,6 @@ pio check --skip-packages
 The clean build succeeded and warning search returned no matches. Cppcheck passed with **0 high, 0 medium, 2 low** after a shadowed timestamp was removed. The remaining `unusedFunction` reports are `app_main` (ESP-IDF entry point) and `app_tasks_start` (called from `src/main.c`). Reported scope is `src`, not verified custom-component coverage. A fresh review verified Cppcheck **2.11**; see the [analysis record](docs/results/static-analysis.md) and [captured output](docs/results/static-analysis-output.txt).
 
 [Compiler record](docs/results/compiler-build-check.md) · [Analysis record](docs/results/static-analysis.md). `build-check.log` was kept local; the repository does not contain every raw capture.
-
-<a href="docs/results/static-analysis-terminal.png"><img src="docs/results/static-analysis-terminal.png" alt="Actual Windows terminal showing Cppcheck passed with zero high, zero medium, and two low findings" width="100%"></a>
-
-Figure: direct Windows terminal screenshot from 19 December 2026. Both low findings and the complete summary are visible. [Full terminal output](docs/results/static-analysis-terminal-output.txt).
 
 <a id="verification"></a>
 ## Functional Verification
@@ -1017,7 +1017,5 @@ Manifests declare direct dependencies; the lock file records versions/hashes. Th
 - [Discord webhook API](https://docs.discord.com/developers/resources/webhook)
 - [Telegram Bot API](https://core.telegram.org/bots/api)
 - [Google app passwords](https://support.google.com/accounts/answer/185833)
-
-README structure: *Laboratory Activity No. 1: Real-Time Multisensor Room Monitoring System*, Asst. Prof. Paul Rodolf P. Castor, September 2026, page 14, sections 54 through 56. The supplied document is the source for the room-monitor requirements discussed above.
 
 [Back to contents](#contents) · [Development record](docs/progress.md) · [Test records](docs/results/)
