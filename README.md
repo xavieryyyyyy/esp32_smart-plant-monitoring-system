@@ -646,18 +646,18 @@ This uses an installed GCC-compatible compiler and managed cJSON source. It neve
 
 ### Unit-test terminal screenshots
 
-![Windows terminal: passing offline unit and transport tests](docs/results/host-unit-tests-terminal.png)
+![VS Code terminal: passing offline unit and transport tests](docs/results/host-unit-tests-terminal.png)
 
-Figure: Windows terminal captured directly after running the offline suite on 19 December 2026. [Full terminal output](docs/results/host-unit-tests-terminal-output.txt).
+Figure: VS Code integrated terminal captured directly after running the offline suite on 19 December 2026. [Full terminal output](docs/results/host-unit-tests-terminal-output.txt).
 
 The supplied room-monitor activity requires thirteen tests across temperature alarms, display navigation, and ACTIVE/INACTIVE transitions. The existing suites test plant-monitor behavior and notification formatting; their case counts do not establish coverage of those requirements.
 
 <a id="static-code-analysis"></a>
 ## <img src="docs/assets/readme/icons/ScanLine.svg" width="24" height="24" alt=""> Static Code Analysis
 
-![Windows terminal: static analysis passed with two low findings](docs/results/static-analysis-terminal.png)
+![VS Code terminal: static analysis passed with two low findings](docs/results/static-analysis-terminal.png)
 
-Figure: direct Windows terminal screenshot from 19 December 2026. Both low findings and the complete summary are visible. [Full terminal output](docs/results/static-analysis-terminal-output.txt).
+Figure: direct VS Code integrated-terminal screenshot from 19 December 2026. Both low findings and the complete summary are visible. [Full terminal output](docs/results/static-analysis-terminal-output.txt).
 
 ```powershell
 pio run -t clean

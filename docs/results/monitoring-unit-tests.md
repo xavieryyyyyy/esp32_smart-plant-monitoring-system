@@ -71,4 +71,6 @@ A separate offline run on 19 December 2026 passed all **17 notification formatte
 
 ![Offline unit and transport tests: actual captured output](host-unit-tests-terminal.png)
 
-[Full offline output](host-unit-tests-terminal-output.txt). This image is a direct screenshot of the actual Windows terminal after the tests completed. No firmware upload or external notification was needed.
+[Full offline output](host-unit-tests-terminal-output.txt). This image is a direct screenshot of the actual VS Code integrated terminal after the tests completed. No firmware upload or external notification was needed.
+
+The offline test screenshot shows the real runner output in VS Code. A PowerShell display filter colors PASS lines and zero-failure summaries green; it does not change the test results.

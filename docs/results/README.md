@@ -46,6 +46,6 @@ The earlier three-test Unity screenshot remains historical; the newer six-test c
 
 ## Test snapshots
 
-- [Static analysis snapshot](static-analysis-terminal.png) and [captured output](static-analysis-terminal-output.txt): direct terminal capture, 19 December 2026.
+- [Static analysis snapshot](static-analysis-terminal.png) and [captured output](static-analysis-terminal-output.txt): VS Code terminal capture, 19 December 2026.
 - [Six monitoring tests](monitoring-six-tests.png): original ESP32 hardware screenshot.
-- [Offline unit-test snapshot](host-unit-tests-terminal.png) and [captured output](host-unit-tests-terminal-output.txt): direct terminal capture, 19 December 2026.
+- [Offline unit-test snapshot](host-unit-tests-terminal.png) and [captured output](host-unit-tests-terminal-output.txt): VS Code terminal capture, 19 December 2026.

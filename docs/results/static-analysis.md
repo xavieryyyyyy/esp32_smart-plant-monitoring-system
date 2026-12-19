@@ -33,6 +33,6 @@ PlatformIO reports component `src`. This does not establish coverage of the cust
 
 The check was repeated on 19 December 2026 and passed with **0 high, 0 medium, 2 low** findings. Reported scope remains `src`; the two findings above remain.
 
-![Direct Windows terminal screenshot of static analysis](static-analysis-terminal.png)
+![Direct VS Code integrated-terminal screenshot of static analysis](static-analysis-terminal.png)
 
-[Full terminal output](static-analysis-terminal-output.txt). This is a screen capture of the actual terminal after the command completed. The earlier transcript remains available above.
+[Full terminal output](static-analysis-terminal-output.txt). This is a screen capture of the VS Code integrated terminal after the command completed. The earlier transcript remains available above.
