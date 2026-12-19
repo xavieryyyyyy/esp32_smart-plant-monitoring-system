@@ -847,10 +847,31 @@ One run logged advertising error `rc = 30` during cleanup after acceptance/IP ac
 
 Earlier plant-monitor assignment source: **BCA152 Project No. 1: Smart Plant Monitoring System Using ESP32, FreeRTOS, and Internet Communication Services**, prepared by Asst. Prof. Paul Rodolf P. Castor, September 2026. This matrix covers its six tasks; it is a progress record, not a predicted grade.
 
-These items remain visible so a reviewer can separate implementation from proof. Changes need their own reviewed milestones and repeat-test evidence.
+| Requirement | Implementation / evidence | Gap or adaptation |
+|---|---|---|
+| System design and notification policy | [Overview](#overview), [policy](#policy), Git history | Generic reason labels; no periodic summaries |
+| Block, wiring, task, and data-flow diagrams | [Wiring](#wiring), [architecture](#architecture) | Assembly photo and four diagram types included in the PDF |
+| Board-specific GPIO map | GPIO1 ADC1 CH0; GPIO2 DHT11; 3V3/GND table | Board marking visible in assembly photo; not all pin labels are readable |
+| Capacitive sensor and DHT22 | Potentiometer and DHT11 | Instructor-approved adaptation reported |
+| Soil calibration and credible units | Raw ranges, simulated mapping, Celsius and % RH | Dry/wet soil endpoints absent |
+| ESP-IDF, no Arduino, modular C | `framework = espidf`, CMake, custom components | No Arduino code used |
+| Acquisition, processing, communication tasks | Active FreeRTOS tasks and two queues | Stack margin/overflow experiments pending |
+| Queue plus another signaling mechanism | Event group and task notifications | Ownership and priorities described above |
+| Connectivity recovery | Event-driven backoff and disconnect test | Router/prolonged outage coverage incomplete |
+| Four Internet channels | Gmail/Telegram; Discord/Slack replacing WhatsApp/X | Substitution must remain visible to reviewer |
+| Real matching delivery evidence | [Four screenshots and serial evidence for one event](docs/results/four-channel-delivery-test.md) | Verified for the adapted channel set |
+| TLS, secrets, timeouts, rate limits | Certificate bundle/date checks; private config; Slack retries | Other-channel handling incomplete; at-rest secrets not hardened |
+| Missing/implausible/invalid/stale data | Driver results, finite/RH/raw checks, monotonic age guard | Numeric injection and physical-fault coverage incomplete |
+| Unit tests: conversion, classification, persistence, formatting | Six monitoring cases plus offline layout/MIME checks | Raw conversion tests absent; formatting covered offline; no separate hysteresis bands |
+| Integration/reliability/static analysis | Linked experiments, compiler review, Cppcheck | Cppcheck 2.11 recorded; component coverage, endurance, stack/overflow work pending |
+| Reproducible source and safe config | Build guide, manifests, lock file, private/example split | Platform unpinned; clean-clone build not verified in this documentation task |
+| Technical report PDF | [Rendered report](docs/technical-report.pdf), [editable source](docs/technical-report.md), and [rebuild instructions](docs/report-source/README.md) | Prepared and reviewed by the team; final team/submission review and demonstration remain |
+| Demonstration | Reproduction sequence above | Video/live demonstration and final materials pending |
+
+The earlier plant-monitor brief assesses its channels independently. Discord is not labeled WhatsApp, nor Slack labeled X. The team's reported permission for substitutions should accompany the submission explanation.
 
 <a id="history"></a>
-## <img src="docs/assets/readme/icons/GitBranch.svg" width="24" height="24" alt=""> Development history
+### Development history
 
 | Commit | Milestone |
 |---|---|
@@ -879,8 +900,41 @@ These items remain visible so a reviewer can separate implementation from proof.
 
 [Development record](docs/progress.md) · [Complete Git history](https://github.com/xavieryyyyyy/esp32_smart-plant-monitoring-system/commits/main). Test files describe their original test-time firmware; older statements do not override current source.
 
+<a id="limitations"></a>
+## Limitations
+
+### Simulation coverage
+
+This repository runs on physical ESP32-S3 hardware. It does not contain a verified `diagram.json`, `wokwi.toml`, or Wokwi simulation link. Use the wiring photograph and GPIO table for the current build.
+
+The supplied room-monitor lab requires a Wokwi circuit with a DHT22, LDR, PIR, rotary encoder, SSD1306 OLED, and buzzer. The potentiometer in this project is an analog moisture input; it is not a rotary encoder. A Wokwi circuit image and the lab's ten functional simulation tests remain missing for that assignment. No simulation run is claimed.
+
+### Remaining verification and implementation limits
+
+The scope comparison above lists the missing room-monitor requirements. Within the current plant monitor, the following limits remain:
+
+| Area | Remaining work |
+|---|---|
+| Physical measurements | Soil calibration, DHT accuracy comparison/timing investigation, verified PSRAM use |
+| Message completeness | Distinct event reasons and periodic summaries are absent; captured time and missing-DHT formatting are covered by the offline suite |
+| Delivery | Durable queue/replay, per-service tracking, guaranteed eventual delivery; cooldown currently starts at enqueue |
+| Freshness | Event age before each sender; queue waiting can produce old messages |
+| Connectivity | Reprovision trigger, prolonged outage and endurance tests |
+| API resilience | Other-channel retry/rate/error handling; Slack parser/failure coverage |
+| Verification | Raw conversion, live new-layout receipt, numeric injection, stack margins, queue pressure, sequence gap, certificate rejection, custom-component analysis |
+| Submission | Author review of the completed report and video/live demo |
+
+<a id="future-improvements"></a>
+## Future Improvements
+
+- Confirm with the instructor whether this plant-monitor project is assessed against its original brief or the supplied room-monitor activity before planning further implementation.
+- For the plant monitor, add measured soil calibration, a Wi-Fi reprovisioning control, and delivery-age checks. Durable replay and per-service tracking would address lost or delayed events.
+- Extend verification to raw conversion, numeric fault injection, prolonged outages, queue pressure, stack margins, and custom-component static analysis.
+- Capture the current notification layouts in real phone and web clients, finish the short demonstration, and review the report with the team.
+- If the room-monitor activity is required, implement and verify its sensors, user interface, task set, meaningful mutex, activity states, specified unit tests, Wokwi tests, fault experiments, report, and portfolio publication as separate work.
+
 <a id="references"></a>
-## <img src="docs/assets/readme/icons/Library.svg" width="24" height="24" alt=""> Dependencies, references, and credits
+## References and Acknowledgments
 
 | Component | Resolved version | Role | Source / license |
 |---|---|---|---|
@@ -891,7 +945,7 @@ These items remain visible so a reviewer can separate implementation from proof.
 | `espressif/json_generator` | 2.1.0 | Provisioning dependency | [Registry](https://components.espressif.com/components/espressif/json_generator/versions/2.1.0); retain bundled notices |
 | `espressif/cjson` | 1.7.19~2 | API JSON | [Registry](https://components.espressif.com/components/espressif/cjson); MIT |
 
-Manifests declare direct dependencies; the lock file records versions/hashes. The README introduces no firmware dependency. No project-wide source license is currently supplied; third-party licenses do not automatically license the builder's original code.
+Manifests declare direct dependencies; the lock file records versions/hashes. The project has no project-wide source license. Third-party licenses apply to their respective dependencies and assets.
 
 ### Official documentation
 
@@ -905,14 +959,6 @@ Manifests declare direct dependencies; the lock file records versions/hashes. Th
 - [Telegram Bot API](https://core.telegram.org/bots/api)
 - [Google app passwords](https://support.google.com/accounts/answer/185833)
 
-[Asset sources and licenses](docs/assets/readme/ATTRIBUTION.md) cover Inter, Lucide, and service marks. Logos identify integrations and do not imply endorsement. Recipient screenshots are from this project's tests.
-
----
+README structure: *Laboratory Activity No. 1: Real-Time Multisensor Room Monitoring System*, Asst. Prof. Paul Rodolf P. Castor, September 2026, page 14, sections 54 through 56. The supplied document is the source for the room-monitor requirements discussed above.
 
 [Back to contents](#contents) · [Development record](docs/progress.md) · [Test records](docs/results/)
-
-### Test result snapshots
-
-[Static analysis](docs/results/static-analysis-snapshot.png) · [Six monitoring tests on ESP32](docs/results/monitoring-six-tests.png) · [Offline unit and transport tests](docs/results/host-unit-tests-snapshot.png)
-
-Fresh static-analysis and offline test captures are dated 13 December 2026. The six-case ESP32 image preserves the earlier hardware run. See the [results index](docs/results/README.md) for scope and full logs.
